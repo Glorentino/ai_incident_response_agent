@@ -1,0 +1,25 @@
+spring:
+  application:
+    name: incident-response-api
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/incident_response
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+  flyway:
+    enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+
+server:
+  port: 8080
