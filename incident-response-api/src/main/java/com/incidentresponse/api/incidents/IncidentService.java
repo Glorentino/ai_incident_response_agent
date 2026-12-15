@@ -1,0 +1,75 @@
+package com.incidentresponse.api.incidents;
+
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.incidentresponse.api.incidents.dto.CreateIncidentRequest;
+import com.incidentresponse.api.incidents.dto.IncidentResponse;
+import com.incidentresponse.api.incidents.dto.UpdateIncidentRequest;
+import com.incidentresponse.api.shared.NotFoundException;
+import com.incidentresponse.api.shared.Status;
+import com.incidentresponse.api.users.User;
+import com.incidentresponse.api.users.UserRepository;
+
+@Service 
+public class IncidentService {
+    private final IncidentRepository incidentRepository;
+    private final UserRepository userRepository;
+
+    public IncidentService(
+        IncidentRepository incidentRepository,
+        UserRepository userRepository) {
+        this.incidentRepository = incidentRepository;
+        this.userRepository = userRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public List<IncidentResponse> getAllIncidents() {
+        return incidentRepository.findAll(Sort.by(Sort.Direction.DESC, "createdAt"))
+            .stream()
+            .map(IncidentResponse::from)
+            .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public IncidentResponse getIncidentById(UUID id) {
+        Incident incident = incidentRepository.findById(id)
+            .orElseThrow(() -> new NotFoundException("Incident not found: " + id));
+        return IncidentResponse.from(incident);
+    }
+
+    @Transactional
+    public IncidentResponse createIncident(CreateIncidentRequest request){
+        User user = userRepository.findById(request.getUserId())
+            .orElseThrow(() -> new NotFoundException(
+                "User not found: " + request.getUserId()));
+        
+        Incident incident = new Incident(
+            user,
+            request.getService(),
+            request.getSeverity(),
+            Status.NOT_STARTED
+        );
+        return IncidentResponse.from(incidentRepository.saveAndFlush(incident)); // flush so @CreationTimestamp is set before mapping
+    }
+
+    @Transactional
+    public IncidentResponse updateIncident(UUID id, UpdateIncidentRequest request) {
+        Incident incident = incidentRepository.findById(id)
+            .orElseThrow(() -> new NotFoundException("Incident not found: " + id));
+
+        // PATCH semantics: only overwrite the fields the client actually sent.
+        if (request.getService() != null) incident.setService(request.getService());
+        if (request.getSeverity() != null) incident.setSeverity(request.getSeverity());
+        if (request.getStatus() != null) incident.setStatus(request.getStatus());
+
+        // No save() needed: the entity is managed, so Hibernate writes the changes on commit.
+        // flush() makes that happen now so @UpdateTimestamp is set before mapping.
+        incidentRepository.flush();
+        return IncidentResponse.from(incident);
+    }
+}
