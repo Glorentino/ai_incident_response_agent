@@ -13,7 +13,6 @@ import com.incidentresponse.api.incidents.dto.UpdateIncidentRequest;
 import com.incidentresponse.api.monitored_services.MonitoredService;
 import com.incidentresponse.api.monitored_services.MonitoredServiceRepository;
 import com.incidentresponse.api.shared.NotFoundException;
-import com.incidentresponse.api.shared.Status;
 import com.incidentresponse.api.users.User;
 import com.incidentresponse.api.users.UserRepository;
 
@@ -57,8 +56,7 @@ public class IncidentService {
         Incident incident = new Incident(
             user,
             service,
-            request.getSeverity(),
-            Status.NOT_STARTED
+            request.getSeverity()
         );
         return IncidentResponse.from(incidentRepository.saveAndFlush(incident)); // flush so @CreationTimestamp is set before mapping
     }
@@ -71,7 +69,7 @@ public class IncidentService {
         // PATCH semantics: only overwrite the fields the client actually sent.
         if (request.getServiceId() != null) incident.setService(findService(request.getServiceId()));
         if (request.getSeverity() != null) incident.setSeverity(request.getSeverity());
-        if (request.getStatus() != null) incident.setStatus(request.getStatus());
+        if (request.getStatus() != null) incident.transitionTo(request.getStatus());
 
         // No save() needed: the entity is managed, so Hibernate writes the changes on commit.
         // flush() makes that happen now so @UpdateTimestamp is set before mapping.

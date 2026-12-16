@@ -7,7 +7,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import com.incidentresponse.api.monitored_services.MonitoredService;
-import com.incidentresponse.api.shared.Status;
+import com.incidentresponse.api.shared.ConflictException;
 import com.incidentresponse.api.users.User;
 
 import jakarta.persistence.Column;
@@ -44,7 +44,7 @@ public class Incident {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
-    private Status status;
+    private IncidentStatus status;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -59,25 +59,32 @@ public class Incident {
     public Incident(
         User user,
         MonitoredService service,
-        Severity severity,
-        Status status
+        Severity severity
     ) {
         this.user = user;
         this.service = service;
         this.severity = severity;
-        this.status = status;
+        this.status = IncidentStatus.OPEN; // every incident starts here
     }
 
     public UUID getId() { return id; }
     public User getUser() { return user; }
     public MonitoredService getService() { return service; }
     public Severity getSeverity() { return severity; }
-    public Status getStatus() { return status; }
+    public IncidentStatus getStatus() { return status; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 
     public void setUser(User user) { this.user = user; }
     public void setService(MonitoredService service) { this.service = service; }
     public void setSeverity(Severity severity) { this.severity = severity; }
-    public void setStatus(Status status) { this.status = status; }
+
+    /** The only way to change the status, so the lifecycle rules can't be bypassed. */
+    public void transitionTo(IncidentStatus next) {
+        if (next == status) return; // already there, nothing to do
+        if (!status.canTransitionTo(next)) {
+            throw new ConflictException("Cannot move incident from " + status + " to " + next);
+        }
+        this.status = next;
+    }
 }

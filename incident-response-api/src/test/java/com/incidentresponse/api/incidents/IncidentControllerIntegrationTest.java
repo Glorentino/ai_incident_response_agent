@@ -18,6 +18,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 import com.incidentresponse.api.TestcontainersConfiguration;
 import com.incidentresponse.api.monitored_services.Environment;
@@ -69,7 +70,7 @@ class IncidentControllerIntegrationTest {
             .andExpect(jsonPath("$.serviceName").value(service.getName()))
             .andExpect(jsonPath("$.environment").value("PRODUCTION"))
             .andExpect(jsonPath("$.severity").value("MAJOR"))
-            .andExpect(jsonPath("$.status").value("NOT_STARTED"))
+            .andExpect(jsonPath("$.status").value("OPEN"))
             .andExpect(jsonPath("$.createdAt", notNullValue()));
     }
 
@@ -159,11 +160,11 @@ class IncidentControllerIntegrationTest {
         mockMvc.perform(patch("/api/incidents/{id}", id)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                    { "severity": "CRITICAL", "status": "IN_PROGRESS" }
+                    { "severity": "CRITICAL", "status": "INVESTIGATING" }
                     """))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.severity").value("CRITICAL"))
-            .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+            .andExpect(jsonPath("$.status").value("INVESTIGATING"))
             .andExpect(jsonPath("$.serviceId").value(service.getId().toString())); // untouched
 
         // And the change was actually persisted.
@@ -206,6 +207,43 @@ class IncidentControllerIntegrationTest {
                     { "severity": "LOW" }
                     """))
             .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void patchIncident_fullLifecycle_isAllowed() throws Exception {
+        String id = createIncident("MAJOR");
+
+        for (String next : new String[] {"INVESTIGATING", "RESOLVED", "CLOSED"}) {
+            patchStatus(id, next)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(next));
+        }
+    }
+
+    @Test
+    void patchIncident_invalidTransition_returns409AndChangesNothing() throws Exception {
+        String id = createIncident("MINOR");
+
+        // Severity is valid on its own, but must not be saved when the status change is rejected.
+        mockMvc.perform(patch("/api/incidents/{id}", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    { "severity": "CRITICAL", "status": "CLOSED" }
+                    """))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("Cannot move incident from OPEN to CLOSED"));
+
+        mockMvc.perform(get("/api/incidents/{id}", id))
+            .andExpect(jsonPath("$.status").value("OPEN"))
+            .andExpect(jsonPath("$.severity").value("MINOR"));
+    }
+
+    private ResultActions patchStatus(String id, String status) throws Exception {
+        return mockMvc.perform(patch("/api/incidents/{id}", id)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                { "status": "%s" }
+                """.formatted(status)));
     }
 
     private MonitoredService saveService(String prefix) {

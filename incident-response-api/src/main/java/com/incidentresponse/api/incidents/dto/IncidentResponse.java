@@ -4,9 +4,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 import com.incidentresponse.api.incidents.Incident;
+import com.incidentresponse.api.incidents.IncidentStatus;
 import com.incidentresponse.api.incidents.Severity;
 import com.incidentresponse.api.monitored_services.Environment;
-import com.incidentresponse.api.shared.Status;
 
 public class IncidentResponse {
     private UUID id;
@@ -15,7 +15,7 @@ public class IncidentResponse {
     private String serviceName;
     private Environment environment;
     private Severity severity;
-    private Status status;
+    private IncidentStatus status;
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -26,7 +26,7 @@ public class IncidentResponse {
         String serviceName,
         Environment environment,
         Severity severity,
-        Status status,
+        IncidentStatus status,
         Instant createdAt,
         Instant updatedAt
     ) {
@@ -62,7 +62,7 @@ public class IncidentResponse {
     public String getServiceName() { return serviceName; }
     public Environment getEnvironment() { return environment; }
     public Severity getSeverity() { return severity; }
-    public Status getStatus() { return status; }
+    public IncidentStatus getStatus() { return status; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }
