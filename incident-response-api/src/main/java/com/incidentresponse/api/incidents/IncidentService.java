@@ -1,9 +1,10 @@
 package com.incidentresponse.api.incidents;
 
-import java.util.List;
 import java.util.UUID;
 
-import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,11 +33,13 @@ public class IncidentService {
     }
 
     @Transactional(readOnly = true)
-    public List<IncidentResponse> getAllIncidents() {
-        return incidentRepository.findAll(Sort.by(Sort.Direction.DESC, "createdAt"))
-            .stream()
-            .map(IncidentResponse::from)
-            .toList();
+    public Page<IncidentResponse> getIncidents(
+            IncidentStatus status, Severity severity, UUID serviceId, Pageable pageable) {
+        Specification<Incident> filters = Specification.allOf(
+            IncidentSpecifications.hasStatus(status),
+            IncidentSpecifications.hasSeverity(severity),
+            IncidentSpecifications.hasService(serviceId));
+        return incidentRepository.findAll(filters, pageable).map(IncidentResponse::from);
     }
 
     @Transactional(readOnly = true)

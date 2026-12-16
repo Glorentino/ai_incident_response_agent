@@ -3,6 +3,7 @@ package com.incidentresponse.api.monitored_services;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,16 +40,26 @@ public class MonitoredServiceService {
 
     @Transactional
     public MonitoredServiceResponse create(CreateMonitoredServiceRequest request) {
-        // Gives the client a clear 409. The unique constraint in V2 still guards against two simultaneous requests.
         if (monitoredServiceRepository.existsByNameAndEnvironment(request.getName(), request.getEnvironment())) {
-            throw new ConflictException(
-                "Service already exists: " + request.getName() + " (" + request.getEnvironment() + ")");
+            throw alreadyExists(request);
         }
 
         MonitoredService monitoredService = new MonitoredService(
             request.getName(),
             request.getEnvironment()
         );
-        return MonitoredServiceResponse.from(monitoredServiceRepository.saveAndFlush(monitoredService)); // flush so @CreationTimestamp is set before mapping
+        try {
+            // flush so @CreationTimestamp is set before mapping, and a duplicate fails here instead of on commit
+            return MonitoredServiceResponse.from(monitoredServiceRepository.saveAndFlush(monitoredService));
+        } catch (DataIntegrityViolationException ex) {
+            // Another request saved the same service after our check, and the unique constraint caught it.
+            // The request is already validated, so no other constraint can fail here.
+            throw alreadyExists(request);
+        }
+    }
+
+    private static ConflictException alreadyExists(CreateMonitoredServiceRequest request) {
+        return new ConflictException(
+            "Service already exists: " + request.getName() + " (" + request.getEnvironment() + ")");
     }
 }

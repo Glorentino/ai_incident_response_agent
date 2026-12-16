@@ -1,6 +1,7 @@
 package com.incidentresponse.api.incidents;
 
 import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -131,7 +132,19 @@ class IncidentControllerIntegrationTest {
         mockMvc.perform(post("/api/incidents")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body))
-            .andExpect(status().isBadRequest());
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errors.serviceId").value("must not be null"));
+    }
+
+    @Test
+    void createIncident_severalInvalidFields_reportsAllOfThem() throws Exception {
+        mockMvc.perform(post("/api/incidents")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errors.userId", notNullValue()))
+            .andExpect(jsonPath("$.errors.serviceId", notNullValue()))
+            .andExpect(jsonPath("$.errors.severity", notNullValue()));
     }
 
     @Test
@@ -140,7 +153,7 @@ class IncidentControllerIntegrationTest {
 
         mockMvc.perform(get("/api/incidents"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$[*].id", hasItem(id)));
+            .andExpect(jsonPath("$.content[*].id", hasItem(id)));
     }
 
     @Test
@@ -150,7 +163,75 @@ class IncidentControllerIntegrationTest {
 
         mockMvc.perform(get("/api/incidents"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$[0].id").value(newer));
+            .andExpect(jsonPath("$.content[0].id").value(newer));
+    }
+
+    // The tests below filter by this test's own service, so incidents from other tests can't affect them.
+
+    @Test
+    void listIncidents_splitsResultsIntoPages() throws Exception {
+        String first = createIncident("LOW");
+        String second = createIncident("LOW");
+        String third = createIncident("LOW");
+
+        listForService("size", "2", "page", "0")
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.content[*].id", contains(third, second)))
+            .andExpect(jsonPath("$.page.size").value(2))
+            .andExpect(jsonPath("$.page.number").value(0))
+            .andExpect(jsonPath("$.page.totalElements").value(3))
+            .andExpect(jsonPath("$.page.totalPages").value(2));
+
+        listForService("size", "2", "page", "1")
+            .andExpect(jsonPath("$.content[*].id", contains(first)));
+    }
+
+    @Test
+    void listIncidents_filtersBySeverity() throws Exception {
+        createIncident("LOW");
+        String critical = createIncident("CRITICAL");
+
+        listForService("severity", "CRITICAL")
+            .andExpect(jsonPath("$.content[*].id", contains(critical)));
+    }
+
+    @Test
+    void listIncidents_combinesFilters() throws Exception {
+        createIncident("CRITICAL"); // right severity, wrong status
+        String match = createIncident("CRITICAL");
+        String wrongSeverity = createIncident("LOW");
+        patchStatus(match, "INVESTIGATING").andExpect(status().isOk());
+        patchStatus(wrongSeverity, "INVESTIGATING").andExpect(status().isOk());
+
+        listForService("status", "INVESTIGATING", "severity", "CRITICAL")
+            .andExpect(jsonPath("$.content[*].id", contains(match)));
+    }
+
+    @Test
+    void listIncidents_noMatches_returnsEmptyPage() throws Exception {
+        listForService()
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.content").isEmpty())
+            .andExpect(jsonPath("$.page.totalElements").value(0));
+    }
+
+    @Test
+    void listIncidents_capsPageSize() throws Exception {
+        listForService("size", "1000000")
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.page.size").value(100));
+    }
+
+    @Test
+    void listIncidents_unknownStatus_returns400() throws Exception {
+        listForService("status", "BANANA").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void listIncidents_unknownSortField_returns400() throws Exception {
+        listForService("sort", "banana")
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("Unknown sort field: banana"));
     }
 
     @Test
@@ -236,6 +317,15 @@ class IncidentControllerIntegrationTest {
         mockMvc.perform(get("/api/incidents/{id}", id))
             .andExpect(jsonPath("$.status").value("OPEN"))
             .andExpect(jsonPath("$.severity").value("MINOR"));
+    }
+
+    /** Lists this test's incidents. Extra query parameters are given as name, value pairs. */
+    private ResultActions listForService(String... params) throws Exception {
+        var request = get("/api/incidents").param("serviceId", service.getId().toString());
+        for (int i = 0; i < params.length; i += 2) {
+            request.param(params[i], params[i + 1]);
+        }
+        return mockMvc.perform(request);
     }
 
     private ResultActions patchStatus(String id, String status) throws Exception {

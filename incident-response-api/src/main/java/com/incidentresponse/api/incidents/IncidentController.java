@@ -1,8 +1,11 @@
 package com.incidentresponse.api.incidents;
 
-import java.util.List;
 import java.util.UUID;
 
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -11,6 +14,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.incidentresponse.api.incidents.dto.CreateIncidentRequest;
@@ -35,8 +39,14 @@ public class IncidentController {
     }
 
     @GetMapping
-    public ResponseEntity<List<IncidentResponse>> getAllIncidents() {
-        return ResponseEntity.ok(incidentService.getAllIncidents());
+    public ResponseEntity<PagedModel<IncidentResponse>> getIncidents(
+            @RequestParam(required = false) IncidentStatus status,
+            @RequestParam(required = false) Severity severity,
+            @RequestParam(required = false) UUID serviceId,
+            // id breaks ties, so incidents with the same timestamp keep a fixed order across pages
+            @PageableDefault(size = 20, sort = {"createdAt", "id"}, direction = Sort.Direction.DESC) Pageable pageable) {
+        return ResponseEntity.ok(
+            new PagedModel<>(incidentService.getIncidents(status, severity, serviceId, pageable)));
     }
 
     @GetMapping("/{id}")
