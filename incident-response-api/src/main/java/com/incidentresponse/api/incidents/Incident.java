@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
+import com.incidentresponse.api.monitored_services.MonitoredService;
 import com.incidentresponse.api.shared.Status;
 import com.incidentresponse.api.users.User;
 
@@ -33,8 +34,9 @@ public class Incident {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
-    @Column(name = "service", nullable = false)
-    private String service;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "service_id", nullable = false)
+    private MonitoredService service;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "severity", nullable = false)
@@ -56,7 +58,7 @@ public class Incident {
 
     public Incident(
         User user,
-        String service,
+        MonitoredService service,
         Severity severity,
         Status status
     ) {
@@ -68,14 +70,14 @@ public class Incident {
 
     public UUID getId() { return id; }
     public User getUser() { return user; }
-    public String getService() { return service; }
+    public MonitoredService getService() { return service; }
     public Severity getSeverity() { return severity; }
     public Status getStatus() { return status; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 
     public void setUser(User user) { this.user = user; }
-    public void setService(String service) { this.service = service; }
+    public void setService(MonitoredService service) { this.service = service; }
     public void setSeverity(Severity severity) { this.severity = severity; }
     public void setStatus(Status status) { this.status = status; }
 }

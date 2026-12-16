@@ -5,12 +5,15 @@ import java.util.UUID;
 
 import com.incidentresponse.api.incidents.Incident;
 import com.incidentresponse.api.incidents.Severity;
+import com.incidentresponse.api.monitored_services.Environment;
 import com.incidentresponse.api.shared.Status;
 
 public class IncidentResponse {
     private UUID id;
     private UUID userId;
-    private String service;
+    private UUID serviceId;
+    private String serviceName;
+    private Environment environment;
     private Severity severity;
     private Status status;
     private Instant createdAt;
@@ -19,7 +22,9 @@ public class IncidentResponse {
     public IncidentResponse(
         UUID id,
         UUID userId,
-        String service,
+        UUID serviceId,
+        String serviceName,
+        Environment environment,
         Severity severity,
         Status status,
         Instant createdAt,
@@ -27,7 +32,9 @@ public class IncidentResponse {
     ) {
         this.id = id;
         this.userId = userId;
-        this.service = service;
+        this.serviceId = serviceId;
+        this.serviceName = serviceName;
+        this.environment = environment;
         this.severity = severity;
         this.status = status;
         this.createdAt = createdAt;
@@ -39,7 +46,9 @@ public class IncidentResponse {
         return new IncidentResponse(
             incident.getId(),
             incident.getUser().getId(),
-            incident.getService(),
+            incident.getService().getId(),
+            incident.getService().getName(),
+            incident.getService().getEnvironment(),
             incident.getSeverity(),
             incident.getStatus(),
             incident.getCreatedAt(),
@@ -49,7 +58,9 @@ public class IncidentResponse {
 
     public UUID getId() { return id; }
     public UUID getUserId() { return userId; }
-    public String getService() { return service; }
+    public UUID getServiceId() { return serviceId; }
+    public String getServiceName() { return serviceName; }
+    public Environment getEnvironment() { return environment; }
     public Severity getSeverity() { return severity; }
     public Status getStatus() { return status; }
     public Instant getCreatedAt() { return createdAt; }

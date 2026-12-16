@@ -10,6 +10,8 @@ import org.springframework.transaction.annotation.Transactional;
 import com.incidentresponse.api.incidents.dto.CreateIncidentRequest;
 import com.incidentresponse.api.incidents.dto.IncidentResponse;
 import com.incidentresponse.api.incidents.dto.UpdateIncidentRequest;
+import com.incidentresponse.api.monitored_services.MonitoredService;
+import com.incidentresponse.api.monitored_services.MonitoredServiceRepository;
 import com.incidentresponse.api.shared.NotFoundException;
 import com.incidentresponse.api.shared.Status;
 import com.incidentresponse.api.users.User;
@@ -19,12 +21,15 @@ import com.incidentresponse.api.users.UserRepository;
 public class IncidentService {
     private final IncidentRepository incidentRepository;
     private final UserRepository userRepository;
+    private final MonitoredServiceRepository monitoredServiceRepository;
 
     public IncidentService(
         IncidentRepository incidentRepository,
-        UserRepository userRepository) {
+        UserRepository userRepository,
+        MonitoredServiceRepository monitoredServiceRepository) {
         this.incidentRepository = incidentRepository;
         this.userRepository = userRepository;
+        this.monitoredServiceRepository = monitoredServiceRepository;
     }
 
     @Transactional(readOnly = true)
@@ -47,10 +52,11 @@ public class IncidentService {
         User user = userRepository.findById(request.getUserId())
             .orElseThrow(() -> new NotFoundException(
                 "User not found: " + request.getUserId()));
-        
+        MonitoredService service = findService(request.getServiceId());
+
         Incident incident = new Incident(
             user,
-            request.getService(),
+            service,
             request.getSeverity(),
             Status.NOT_STARTED
         );
@@ -63,7 +69,7 @@ public class IncidentService {
             .orElseThrow(() -> new NotFoundException("Incident not found: " + id));
 
         // PATCH semantics: only overwrite the fields the client actually sent.
-        if (request.getService() != null) incident.setService(request.getService());
+        if (request.getServiceId() != null) incident.setService(findService(request.getServiceId()));
         if (request.getSeverity() != null) incident.setSeverity(request.getSeverity());
         if (request.getStatus() != null) incident.setStatus(request.getStatus());
 
@@ -71,5 +77,10 @@ public class IncidentService {
         // flush() makes that happen now so @UpdateTimestamp is set before mapping.
         incidentRepository.flush();
         return IncidentResponse.from(incident);
+    }
+
+    private MonitoredService findService(UUID serviceId) {
+        return monitoredServiceRepository.findById(serviceId)
+            .orElseThrow(() -> new NotFoundException("Service not found: " + serviceId));
     }
 }

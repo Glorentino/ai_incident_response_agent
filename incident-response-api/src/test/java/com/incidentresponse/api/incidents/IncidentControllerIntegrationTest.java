@@ -20,6 +20,9 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.incidentresponse.api.TestcontainersConfiguration;
+import com.incidentresponse.api.monitored_services.Environment;
+import com.incidentresponse.api.monitored_services.MonitoredService;
+import com.incidentresponse.api.monitored_services.MonitoredServiceRepository;
 import com.incidentresponse.api.users.Role;
 import com.incidentresponse.api.users.User;
 import com.incidentresponse.api.users.UserRepository;
@@ -40,24 +43,31 @@ class IncidentControllerIntegrationTest {
     @Autowired
     private UserRepository userRepository;
 
+    @Autowired
+    private MonitoredServiceRepository monitoredServiceRepository;
+
     private User user;
+    private MonitoredService service;
 
     @BeforeEach
-    void createUser() {
-        // Random email so tests never collide on the unique constraint, even though they share one database.
+    void createUserAndService() {
+        // Random values so tests never collide on the unique constraints, even though they share one database.
         user = userRepository.save(
             new User("Test", "User", "test-" + UUID.randomUUID() + "@example.com", Role.EMPLOYEE));
+        service = saveService("payment-service");
     }
 
     @Test
     void createIncident_returns201AndTheIncident() throws Exception {
         mockMvc.perform(post("/api/incidents")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(createBody(user.getId(), "payment-service", "MAJOR")))
+                .content(createBody(user.getId(), service.getId(), "MAJOR")))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.id", notNullValue()))
             .andExpect(jsonPath("$.userId").value(user.getId().toString()))
-            .andExpect(jsonPath("$.service").value("payment-service"))
+            .andExpect(jsonPath("$.serviceId").value(service.getId().toString()))
+            .andExpect(jsonPath("$.serviceName").value(service.getName()))
+            .andExpect(jsonPath("$.environment").value("PRODUCTION"))
             .andExpect(jsonPath("$.severity").value("MAJOR"))
             .andExpect(jsonPath("$.status").value("NOT_STARTED"))
             .andExpect(jsonPath("$.createdAt", notNullValue()));
@@ -67,7 +77,7 @@ class IncidentControllerIntegrationTest {
     void createdIncident_canBeFetchedById() throws Exception {
         String created = mockMvc.perform(post("/api/incidents")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(createBody(user.getId(), "checkout-service", "CRITICAL")))
+                .content(createBody(user.getId(), service.getId(), "CRITICAL")))
             .andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();
         String id = JsonPath.read(created, "$.id");
@@ -75,7 +85,7 @@ class IncidentControllerIntegrationTest {
         mockMvc.perform(get("/api/incidents/{id}", id))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(id))
-            .andExpect(jsonPath("$.service").value("checkout-service"))
+            .andExpect(jsonPath("$.serviceName").value(service.getName()))
             .andExpect(jsonPath("$.severity").value("CRITICAL"));
     }
 
@@ -96,8 +106,19 @@ class IncidentControllerIntegrationTest {
     void createIncident_unknownUser_returns404() throws Exception {
         mockMvc.perform(post("/api/incidents")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(createBody(UUID.randomUUID(), "payment-service", "LOW")))
+                .content(createBody(UUID.randomUUID(), service.getId(), "LOW")))
             .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void createIncident_unknownService_returns404() throws Exception {
+        UUID unknownServiceId = UUID.randomUUID();
+
+        mockMvc.perform(post("/api/incidents")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(createBody(user.getId(), unknownServiceId, "LOW")))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.detail").value("Service not found: " + unknownServiceId));
     }
 
     @Test
@@ -114,7 +135,7 @@ class IncidentControllerIntegrationTest {
 
     @Test
     void listIncidents_includesCreatedIncident() throws Exception {
-        String id = createIncident("search-service", "LOW");
+        String id = createIncident("LOW");
 
         mockMvc.perform(get("/api/incidents"))
             .andExpect(status().isOk())
@@ -123,8 +144,8 @@ class IncidentControllerIntegrationTest {
 
     @Test
     void listIncidents_newestFirst() throws Exception {
-        createIncident("older-service", "LOW");
-        String newer = createIncident("newer-service", "LOW");
+        createIncident("LOW");
+        String newer = createIncident("LOW");
 
         mockMvc.perform(get("/api/incidents"))
             .andExpect(status().isOk())
@@ -133,7 +154,7 @@ class IncidentControllerIntegrationTest {
 
     @Test
     void patchIncident_updatesOnlyProvidedFields() throws Exception {
-        String id = createIncident("payment-service", "MINOR");
+        String id = createIncident("MINOR");
 
         mockMvc.perform(patch("/api/incidents/{id}", id)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -143,7 +164,7 @@ class IncidentControllerIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.severity").value("CRITICAL"))
             .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
-            .andExpect(jsonPath("$.service").value("payment-service")); // untouched
+            .andExpect(jsonPath("$.serviceId").value(service.getId().toString())); // untouched
 
         // And the change was actually persisted.
         mockMvc.perform(get("/api/incidents/{id}", id))
@@ -151,15 +172,30 @@ class IncidentControllerIntegrationTest {
     }
 
     @Test
-    void patchIncident_blankService_returns400() throws Exception {
-        String id = createIncident("payment-service", "MINOR");
+    void patchIncident_canMoveToAnotherService() throws Exception {
+        String id = createIncident("MINOR");
+        MonitoredService other = saveService("checkout-service");
 
         mockMvc.perform(patch("/api/incidents/{id}", id)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                    { "service": "   " }
-                    """))
-            .andExpect(status().isBadRequest());
+                    { "serviceId": "%s" }
+                    """.formatted(other.getId())))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.serviceId").value(other.getId().toString()))
+            .andExpect(jsonPath("$.serviceName").value(other.getName()));
+    }
+
+    @Test
+    void patchIncident_unknownService_returns404() throws Exception {
+        String id = createIncident("MINOR");
+
+        mockMvc.perform(patch("/api/incidents/{id}", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    { "serviceId": "%s" }
+                    """.formatted(UUID.randomUUID())))
+            .andExpect(status().isNotFound());
     }
 
     @Test
@@ -172,19 +208,24 @@ class IncidentControllerIntegrationTest {
             .andExpect(status().isNotFound());
     }
 
+    private MonitoredService saveService(String prefix) {
+        return monitoredServiceRepository.save(
+            new MonitoredService(prefix + "-" + UUID.randomUUID(), Environment.PRODUCTION));
+    }
+
     /** Creates an incident through the API and returns its id. */
-    private String createIncident(String service, String severity) throws Exception {
+    private String createIncident(String severity) throws Exception {
         String created = mockMvc.perform(post("/api/incidents")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(createBody(user.getId(), service, severity)))
+                .content(createBody(user.getId(), service.getId(), severity)))
             .andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();
         return JsonPath.read(created, "$.id");
     }
 
-    private static String createBody(UUID userId, String service, String severity) {
+    private static String createBody(UUID userId, UUID serviceId, String severity) {
         return """
-            { "userId": "%s", "service": "%s", "severity": "%s" }
-            """.formatted(userId, service, severity);
+            { "userId": "%s", "serviceId": "%s", "severity": "%s" }
+            """.formatted(userId, serviceId, severity);
     }
 }
