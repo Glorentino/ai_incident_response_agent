@@ -12,5 +12,19 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
+  simulator-postgres:
+    image: postgres:17
+    container_name: simulator-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: shop
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "127.0.0.1:5435:5432"
+    volumes:
+      - simulator_postgres_data:/var/lib/postgresql/data
+
 volumes:
   postgres_data:
+  simulator_postgres_data:

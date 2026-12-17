@@ -1,0 +1,16 @@
+spring:
+  application:
+    name: shop # appears in logs and metrics, so it must not reveal that this is a simulator
+
+  datasource:
+    url: jdbc:postgresql://localhost:5435/shop
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+server:
+  port: 8081
