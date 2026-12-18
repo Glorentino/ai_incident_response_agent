@@ -9,15 +9,15 @@ import com.incidentresponse.api.incidents.Severity;
 import com.incidentresponse.api.monitored_services.Environment;
 
 public class IncidentResponse {
-    private UUID id;
-    private UUID userId;
-    private UUID serviceId;
-    private String serviceName;
-    private Environment environment;
-    private Severity severity;
-    private IncidentStatus status;
-    private Instant createdAt;
-    private Instant updatedAt;
+    private final UUID id;
+    private final UUID userId;
+    private final UUID serviceId;
+    private final String serviceName;
+    private final Environment environment;
+    private final Severity severity;
+    private final IncidentStatus status;
+    private final Instant createdAt;
+    private final Instant updatedAt;
 
     public IncidentResponse(
         UUID id,
