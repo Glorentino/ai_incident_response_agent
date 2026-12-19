@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.incidentresponse.simulator.payments.dto.PaymentResponse;
 
 @RestController 
-@RequestMapping("api/payments")
+@RequestMapping("/api/payments")
 public class PaymentController {
     private final PaymentService paymentService;
 
