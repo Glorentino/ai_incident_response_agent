@@ -1,5 +1,7 @@
 package com.incidentresponse.simulator.orders;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -15,6 +17,8 @@ import com.incidentresponse.simulator.shared.NotFoundException;
 
 @Service 
 public class OrderService {
+    private static final Logger log = LoggerFactory.getLogger(OrderService.class);
+
     private final OrderRepository orderRepository;
     private final ProductRepository productRepository;
     private final PaymentService paymentService;
@@ -32,6 +36,7 @@ public class OrderService {
         this.transactionTemplate = transactionTemplate;
     }
 
+    // Deliberately not @Transactional: don't hold a connection while the payment is processed
     public OrderResponse placeOrder(CreateOrderRequest request) {
         Order order = transactionTemplate.execute(tx -> reserveStockAndSave(request));
 
@@ -40,7 +45,22 @@ public class OrderService {
         order.setStatus(payment.getStatus() == PaymentStatus.SUCCEEDED
             ? OrderStatus.PAID
             : OrderStatus.PAYMENT_FAILED);
-        return OrderResponse.from(orderRepository.save(order));
+        Order saved = orderRepository.save(order);
+
+        if (saved.getStatus() == OrderStatus.PAID) {
+            log.atInfo()
+                .addKeyValue("orderId", saved.getId())
+                .addKeyValue("sku", saved.getSku())
+                .addKeyValue("quantity", saved.getQuantity())
+                .addKeyValue("totalCents", saved.getTotalCents())
+                .log("Order placed");
+        } else {
+            log.atWarn()
+                .addKeyValue("orderId", saved.getId())
+                .addKeyValue("sku", saved.getSku())
+                .log("Order payment failed");
+        }
+        return OrderResponse.from(saved);
     }
 
     private Order reserveStockAndSave(CreateOrderRequest request) {
@@ -49,6 +69,11 @@ public class OrderService {
 
         int updated = productRepository.reserveStock(request.getSku(), request.getQuantity());
         if (updated == 0) {
+            log.atWarn()
+                .addKeyValue("sku", request.getSku())
+                .addKeyValue("requested", request.getQuantity())
+                .addKeyValue("available", product.getStock())
+                .log("Not enough stock");
             throw new ConflictException("Not enough stock: " + request.getSku());
         }
 

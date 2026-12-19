@@ -14,3 +14,11 @@ spring:
 
 server:
   port: 8081
+
+logging:
+  structured:
+    format:
+      console: logstash # one JSON object per line
+    json:
+      add:
+        service: ${spring.application.name}

@@ -16,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
@@ -27,8 +28,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
@@ -45,6 +49,7 @@ import com.jayway.jsonpath.JsonPath;
 
 /** Exercises the order flow end to end: HTTP -> stock -> payment -> real Postgres started by Testcontainers. */
 @SpringBootTest
+@ExtendWith(OutputCaptureExtension.class)
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class OrderControllerIntegrationTest {
@@ -170,6 +175,46 @@ class OrderControllerIntegrationTest {
         placeOrder(sku, 1).andExpect(status().isCreated());
 
         assertThat(inTransaction).isFalse();
+    }
+
+    @Test
+    void placeOrder_logsSearchableFields(CapturedOutput output) throws Exception {
+        String orderId = orderId(placeOrder(sku, 2).andExpect(status().isCreated()));
+
+        Map<String, Object> order = logEntry(output, "Order placed", "orderId", orderId);
+        assertThat(order)
+            .containsEntry("level", "INFO")
+            .containsEntry("service", "shop")
+            .containsEntry("sku", sku)
+            .containsEntry("quantity", 2);
+
+        Map<String, Object> payment = logEntry(output, "Payment processed", "orderId", orderId);
+        assertThat(payment)
+            .containsEntry("status", "SUCCEEDED")
+            .containsKey("durationMs");
+    }
+
+    @Test
+    void placeOrder_failures_areLoggedAsWarnings(CapturedOutput output) throws Exception {
+        placeOrder(sku, STARTING_STOCK + 1).andExpect(status().isConflict());
+        assertThat(logEntry(output, "Not enough stock", "sku", sku))
+            .containsEntry("level", "WARN")
+            .containsEntry("available", STARTING_STOCK);
+
+        doReturn(false).when(paymentProvider).charge(any(), anyLong());
+        String orderId = orderId(placeOrder(sku, 1).andExpect(status().isCreated()));
+        assertThat(logEntry(output, "Order payment failed", "orderId", orderId)).containsEntry("level", "WARN");
+        assertThat(logEntry(output, "Payment processed", "orderId", orderId)).containsEntry("level", "WARN");
+    }
+
+    /** Finds the JSON log line with this message and field value. */
+    private static Map<String, Object> logEntry(CapturedOutput output, String message, String field, String value) {
+        return output.getOut().lines()
+            .filter(line -> line.startsWith("{"))
+            .map(line -> JsonPath.<Map<String, Object>>read(line, "$"))
+            .filter(entry -> message.equals(entry.get("message")) && value.equals(entry.get(field)))
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("No log entry: " + message));
     }
 
     private ResultActions placeOrder(String sku, int quantity) throws Exception {
