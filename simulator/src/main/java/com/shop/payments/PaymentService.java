@@ -1,5 +1,6 @@
 package com.shop.payments;
 
+import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -11,19 +12,25 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.shop.payments.dto.PaymentResponse;
 import com.shop.shared.NotFoundException;
+
+import io.micrometer.core.instrument.MeterRegistry;
+
 @Service 
 public class PaymentService {
     private static final Logger log = LoggerFactory.getLogger(PaymentService.class);
 
     private final PaymentRepository paymentRepository;
     private final PaymentProvider paymentProvider;
+    private final MeterRegistry meterRegistry;
 
     public PaymentService(
         PaymentRepository paymentRepository,
-        PaymentProvider paymentProvider
+        PaymentProvider paymentProvider,
+        MeterRegistry meterRegistry
     ) {
         this.paymentRepository = paymentRepository;
         this.paymentProvider = paymentProvider;
+        this.meterRegistry = meterRegistry;
     }
 
     @Transactional(readOnly= true)
@@ -40,7 +47,8 @@ public class PaymentService {
 
         PaymentStatus status = approved ? PaymentStatus.SUCCEEDED : PaymentStatus.FAILED;
         Payment payment = paymentRepository.save(new Payment(orderId, amountCents, status));
-
+        meterRegistry.timer("payment.provider", "status", status.name())
+            .record(Duration.ofMillis(durationMs));
         // durationMs covers only the provider call, so a slow provider can be told apart from a slow database
         log.atLevel(approved ? Level.INFO : Level.WARN)
             .addKeyValue("orderId", orderId)

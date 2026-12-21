@@ -15,6 +15,8 @@ import com.shop.payments.PaymentStatus;
 import com.shop.shared.ConflictException;
 import com.shop.shared.NotFoundException;
 
+import io.micrometer.core.instrument.MeterRegistry;
+
 @Service 
 public class OrderService {
     private static final Logger log = LoggerFactory.getLogger(OrderService.class);
@@ -23,17 +25,20 @@ public class OrderService {
     private final ProductRepository productRepository;
     private final PaymentService paymentService;
     private final TransactionTemplate transactionTemplate;
+    private final MeterRegistry meterRegistry;
 
     public OrderService(
         OrderRepository orderRepository,
         ProductRepository productRepository,
         PaymentService paymentService,
-        TransactionTemplate transactionTemplate
+        TransactionTemplate transactionTemplate,
+        MeterRegistry meterRegistry
     ) {
         this.orderRepository = orderRepository;
         this.productRepository = productRepository;
         this.paymentService = paymentService;
         this.transactionTemplate = transactionTemplate;
+        this.meterRegistry = meterRegistry;
     }
 
     // Deliberately not @Transactional: don't hold a connection while the payment is processed
@@ -60,6 +65,7 @@ public class OrderService {
                 .addKeyValue("sku", saved.getSku())
                 .log("Order payment failed");
         }
+        meterRegistry.counter("orders.placed", "status", saved.getStatus().name()).increment();
         return OrderResponse.from(saved);
     }
 

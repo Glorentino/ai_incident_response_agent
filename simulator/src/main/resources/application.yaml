@@ -22,3 +22,9 @@ logging:
     json:
       add:
         service: ${spring.application.name}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
