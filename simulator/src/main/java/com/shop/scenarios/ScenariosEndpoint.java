@@ -1,0 +1,45 @@
+package com.shop.scenarios;
+
+import java.sql.SQLException;
+import java.util.Map;
+
+import org.springframework.boot.actuate.endpoint.annotation.DeleteOperation;
+import org.springframework.boot.actuate.endpoint.annotation.Endpoint;
+import org.springframework.boot.actuate.endpoint.annotation.ReadOperation;
+import org.springframework.boot.actuate.endpoint.annotation.Selector;
+import org.springframework.boot.actuate.endpoint.annotation.WriteOperation;
+import org.springframework.boot.actuate.endpoint.web.WebEndpointResponse;
+import org.springframework.stereotype.Component;
+
+@Component 
+@Endpoint(id = "scenarios")
+public class ScenariosEndpoint {
+    private final ConnectionHog connectionHog;
+
+    public ScenariosEndpoint(ConnectionHog connectionHog) {
+        this.connectionHog = connectionHog;
+    }
+
+    @ReadOperation 
+    public Map<String, Boolean> active() {
+        return Map.of("db-exhaustion", connectionHog.isActive());
+    }
+
+    @WriteOperation 
+    public WebEndpointResponse<Map<String, Boolean>> start(@Selector String name) throws SQLException {
+        switch (name) {
+            case "db-exhaustion" -> connectionHog.start();
+            default -> {
+                return new WebEndpointResponse<>(404);
+            }
+        }
+
+        return new WebEndpointResponse<>(active());
+    }
+
+    @DeleteOperation 
+    public Map<String, Boolean> reset() {
+        connectionHog.release();
+        return active();
+    }
+}

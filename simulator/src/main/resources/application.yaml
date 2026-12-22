@@ -6,6 +6,8 @@ spring:
     url: jdbc:postgresql://localhost:5435/shop
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+    hikari:
+          connection-timeout: 2000
 
   jpa:
     hibernate:
@@ -24,7 +26,9 @@ logging:
         service: ${spring.application.name}
 
 management:
+  server:
+    port: 9081 
   endpoints:
     web:
       exposure:
-        include: health,info,prometheus
+        include: health,info,prometheus,scenarios
