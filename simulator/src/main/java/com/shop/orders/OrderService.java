@@ -10,6 +10,7 @@ import com.shop.inventory.ProductRepository;
 import com.shop.orders.dto.CreateOrderRequest;
 import com.shop.orders.dto.OrderResponse;
 import com.shop.payments.Payment;
+import com.shop.payments.PaymentProviderException;
 import com.shop.payments.PaymentService;
 import com.shop.payments.PaymentStatus;
 import com.shop.shared.ConflictException;
@@ -45,7 +46,24 @@ public class OrderService {
     public OrderResponse placeOrder(CreateOrderRequest request) {
         Order order = transactionTemplate.execute(tx -> reserveStockAndSave(request));
 
-        Payment payment = paymentService.charge(order.getId(), order.getTotalCents());
+        Payment payment;
+        try {
+            payment = paymentService.charge(order.getId(), order.getTotalCents());
+        } catch (PaymentProviderException e) {
+            // Compensation: the stock reservation already committed, so undo it explicitly
+            transactionTemplate.executeWithoutResult(tx -> {
+                productRepository.releaseStock(order.getSku(), order.getQuantity());
+                order.setStatus(OrderStatus.PAYMENT_FAILED);
+                orderRepository.save(order);
+            });
+            log.atWarn()
+                .addKeyValue("orderId", order.getId())
+                .addKeyValue("sku", order.getSku())
+                .addKeyValue("reason", e.getMessage())
+                .log("Order payment failed");
+            meterRegistry.counter("orders.placed", "status", OrderStatus.PAYMENT_FAILED.name()).increment();
+            throw e;
+        }
 
         order.setStatus(payment.getStatus() == PaymentStatus.SUCCEEDED
             ? OrderStatus.PAID

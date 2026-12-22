@@ -42,8 +42,22 @@ public class PaymentService {
 
     public Payment charge(UUID orderId, long amountCents) {
         long startedAt = System.nanoTime();
-        boolean approved = paymentProvider.charge(orderId, amountCents);
-        long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
+        boolean approved;
+        try {
+            approved = paymentProvider.charge(orderId, amountCents);
+        } catch (PaymentProviderException e) {
+            long durationMs = elapsedMs(startedAt);
+            meterRegistry.timer("payment.provider", "status", "ERROR")
+                .record(Duration.ofMillis(durationMs));
+            log.atError()
+                .addKeyValue("orderId", orderId)
+                .addKeyValue("amountCents", amountCents)
+                .addKeyValue("durationMs", durationMs)
+                .addKeyValue("error", e.getMessage())
+                .log("Payment provider error");
+            throw e;
+        }
+        long durationMs = elapsedMs(startedAt);
 
         PaymentStatus status = approved ? PaymentStatus.SUCCEEDED : PaymentStatus.FAILED;
         Payment payment = paymentRepository.save(new Payment(orderId, amountCents, status));
@@ -57,5 +71,9 @@ public class PaymentService {
             .addKeyValue("durationMs", durationMs)
             .log("Payment processed");
         return payment;
+    }
+
+    private static long elapsedMs(long startedAt) {
+        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
     }
 }
