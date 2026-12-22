@@ -27,19 +27,22 @@ public class OrderService {
     private final PaymentService paymentService;
     private final TransactionTemplate transactionTemplate;
     private final MeterRegistry meterRegistry;
+    private final DiscountCalculator discountCalculator;
 
     public OrderService(
         OrderRepository orderRepository,
         ProductRepository productRepository,
         PaymentService paymentService,
         TransactionTemplate transactionTemplate,
-        MeterRegistry meterRegistry
+        MeterRegistry meterRegistry,
+        DiscountCalculator discountCalculator
     ) {
         this.orderRepository = orderRepository;
         this.productRepository = productRepository;
         this.paymentService = paymentService;
         this.transactionTemplate = transactionTemplate;
         this.meterRegistry = meterRegistry;
+        this.discountCalculator = discountCalculator;
     }
 
     // Deliberately not @Transactional: don't hold a connection while the payment is processed
@@ -101,7 +104,8 @@ public class OrderService {
             throw new ConflictException("Not enough stock: " + request.getSku());
         }
 
-        long totalCents = product.getPriceCents() * request.getQuantity();
+        long totalCents = discountCalculator.apply(
+            request.getSku(), product.getPriceCents() * request.getQuantity());
         return orderRepository.save(new Order(request.getSku(), request.getQuantity(), totalCents));
     }
 }

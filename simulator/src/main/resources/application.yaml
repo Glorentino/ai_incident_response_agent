@@ -1,4 +1,6 @@
 spring:
+  config:
+    import: optional:file:../.env[.properties] # DB_USERNAME and DB_PASSWORD, so no need to source .env first
   application:
     name: shop # appears in logs and metrics, so it must not reveal that this is a simulator
 

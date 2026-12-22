@@ -1,5 +1,6 @@
 package com.shop.scenarios;
 
+import com.shop.platform.Release;
 import java.sql.SQLException;
 import java.util.Map;
 
@@ -14,25 +15,30 @@ import org.springframework.stereotype.Component;
 @Component 
 @Endpoint(id = "scenarios")
 public class ScenariosEndpoint {
+    private final Release release;
     private final ConnectionHog connectionHog;
     private final SlowQueries slowQueries;
     private final PaymentOutage paymentOutage;
 
+    private static final String FAULTY_VERSION = "1.4.1";
+
     public ScenariosEndpoint(
         ConnectionHog connectionHog,
         SlowQueries slowQueries,
-        PaymentOutage paymentOutage
+        PaymentOutage paymentOutage, Release release
     ) {
         this.connectionHog = connectionHog;
         this.slowQueries = slowQueries;
         this.paymentOutage = paymentOutage;
+        this.release = release;
     }
 
     @ReadOperation 
     public Map<String, Boolean> active() {
         return Map.of("db-exhaustion", connectionHog.isActive(),
                     "api-latency", slowQueries.isActive(),
-                    "payment-outage", paymentOutage.isActive()
+                    "payment-outage", paymentOutage.isActive(),
+                    "faulty-deployment", !release.isStable()
                 );
     }
 
@@ -42,6 +48,7 @@ public class ScenariosEndpoint {
             case "db-exhaustion" -> connectionHog.start();
             case "api-latency" -> slowQueries.start();
             case "payment-outage" -> paymentOutage.start();
+            case "faulty-deployment" -> release.deploy(FAULTY_VERSION);
             default -> {
                 return new WebEndpointResponse<>(404);
             }
@@ -55,6 +62,7 @@ public class ScenariosEndpoint {
         connectionHog.release();
         slowQueries.release();  
         paymentOutage.release();
+        release.rollback();
         return active();
     }
 }
