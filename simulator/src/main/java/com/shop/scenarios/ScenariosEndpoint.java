@@ -15,20 +15,27 @@ import org.springframework.stereotype.Component;
 @Endpoint(id = "scenarios")
 public class ScenariosEndpoint {
     private final ConnectionHog connectionHog;
+    private final SlowQueries slowQueries;
 
-    public ScenariosEndpoint(ConnectionHog connectionHog) {
+    public ScenariosEndpoint(
+        ConnectionHog connectionHog,
+        SlowQueries slowQueries
+    ) {
         this.connectionHog = connectionHog;
+        this.slowQueries = slowQueries;
     }
 
     @ReadOperation 
     public Map<String, Boolean> active() {
-        return Map.of("db-exhaustion", connectionHog.isActive());
+        return Map.of("db-exhaustion", connectionHog.isActive(),
+                    "api-latency", slowQueries.isActive());
     }
 
     @WriteOperation 
     public WebEndpointResponse<Map<String, Boolean>> start(@Selector String name) throws SQLException {
         switch (name) {
             case "db-exhaustion" -> connectionHog.start();
+            case "api-latency" -> slowQueries.start();
             default -> {
                 return new WebEndpointResponse<>(404);
             }
@@ -40,6 +47,7 @@ public class ScenariosEndpoint {
     @DeleteOperation 
     public Map<String, Boolean> reset() {
         connectionHog.release();
+        slowQueries.release();  
         return active();
     }
 }
