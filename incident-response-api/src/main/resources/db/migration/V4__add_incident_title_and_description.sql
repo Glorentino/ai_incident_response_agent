@@ -1,0 +1,4 @@
+ALTER TABLE incidents ADD COLUMN title VARCHAR(200) NOT NULL DEFAULT 'Untitled incident';
+ALTER TABLE incidents ALTER COLUMN title DROP DEFAULT;
+
+ALTER TABLE incidents ADD COLUMN description VARCHAR(2000);

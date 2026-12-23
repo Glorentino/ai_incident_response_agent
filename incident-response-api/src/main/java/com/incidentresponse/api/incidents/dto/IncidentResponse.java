@@ -13,6 +13,8 @@ public class IncidentResponse {
     private final UUID userId;
     private final UUID serviceId;
     private final String serviceName;
+    private final String title;
+    private final String description;
     private final Environment environment;
     private final Severity severity;
     private final IncidentStatus status;
@@ -23,6 +25,8 @@ public class IncidentResponse {
         UUID id,
         UUID userId,
         UUID serviceId,
+        String title,
+        String description,
         String serviceName,
         Environment environment,
         Severity severity,
@@ -33,6 +37,8 @@ public class IncidentResponse {
         this.id = id;
         this.userId = userId;
         this.serviceId = serviceId;
+        this.title = title;
+        this.description = description;
         this.serviceName = serviceName;
         this.environment = environment;
         this.severity = severity;
@@ -47,6 +53,8 @@ public class IncidentResponse {
             incident.getId(),
             incident.getUser().getId(),
             incident.getService().getId(),
+            incident.getTitle(),
+            incident.getDescription(),
             incident.getService().getName(),
             incident.getService().getEnvironment(),
             incident.getSeverity(),
@@ -59,6 +67,8 @@ public class IncidentResponse {
     public UUID getId() { return id; }
     public UUID getUserId() { return userId; }
     public UUID getServiceId() { return serviceId; }
+    public String getTitle() { return title; }
+    public String getDescription() { return description; }
     public String getServiceName() { return serviceName; }
     public Environment getEnvironment() { return environment; }
     public Severity getSeverity() { return severity; }

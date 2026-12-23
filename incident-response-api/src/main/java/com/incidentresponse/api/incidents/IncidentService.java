@@ -58,6 +58,8 @@ public class IncidentService {
 
         Incident incident = new Incident(
             user,
+            request.getTitle(),
+            request.getDescription(),
             service,
             request.getSeverity()
         );
@@ -71,6 +73,8 @@ public class IncidentService {
 
         // PATCH semantics: only overwrite the fields the client actually sent.
         if (request.getServiceId() != null) incident.setService(findService(request.getServiceId()));
+        if (request.getTitle() != null) incident.setTitle(request.getTitle());
+        if (request.getDescription() != null) incident.setDescription(request.getDescription());
         if (request.getSeverity() != null) incident.setSeverity(request.getSeverity());
         if (request.getStatus() != null) incident.transitionTo(request.getStatus());
 

@@ -70,8 +70,8 @@ class IncidentStatusTest {
         assertThat(incident.getStatus()).isEqualTo(OPEN);
     }
 
-    // The user and service don't affect status rules, so these tests leave them out.
+    // Only the status rules matter here, so the other fields are left empty.
     private static Incident newIncident() {
-        return new Incident(null, null, Severity.LOW);
+        return new Incident(null, "Test incident", null, null, Severity.LOW);
     }
 }

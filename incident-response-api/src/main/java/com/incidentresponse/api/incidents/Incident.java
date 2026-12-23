@@ -38,6 +38,12 @@ public class Incident {
     @JoinColumn(name = "service_id", nullable = false)
     private MonitoredService service;
 
+    @Column(name = "title", nullable = false, length = 200)
+    private String title;
+
+    @Column(name = "description", length = 2000)
+    private String description;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "severity", nullable = false)
     private Severity severity;
@@ -58,10 +64,14 @@ public class Incident {
 
     public Incident(
         User user,
+        String title,
+        String description,
         MonitoredService service,
         Severity severity
     ) {
         this.user = user;
+        this.title = title;
+        this.description = description;
         this.service = service;
         this.severity = severity;
         this.status = IncidentStatus.OPEN; // every incident starts here
@@ -69,6 +79,8 @@ public class Incident {
 
     public UUID getId() { return id; }
     public User getUser() { return user; }
+    public String getTitle() { return title; }
+    public String getDescription() { return description; }
     public MonitoredService getService() { return service; }
     public Severity getSeverity() { return severity; }
     public IncidentStatus getStatus() { return status; }
@@ -76,6 +88,8 @@ public class Incident {
     public Instant getUpdatedAt() { return updatedAt; }
 
     public void setUser(User user) { this.user = user; }
+    public void setTitle(String title) { this.title = title; }
+    public void setDescription(String description) { this.description = description; }
     public void setService(MonitoredService service) { this.service = service; }
     public void setSeverity(Severity severity) { this.severity = severity; }
 

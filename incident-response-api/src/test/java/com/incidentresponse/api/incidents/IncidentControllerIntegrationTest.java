@@ -48,6 +48,9 @@ class IncidentControllerIntegrationTest {
     @Autowired
     private MonitoredServiceRepository monitoredServiceRepository;
 
+    private static final String TITLE = "Checkout returns HTTP 500";
+    private static final String DESCRIPTION = "Customers can't complete orders since 14:02.";
+
     private User user;
     private MonitoredService service;
 
@@ -69,6 +72,8 @@ class IncidentControllerIntegrationTest {
             .andExpect(jsonPath("$.userId").value(user.getId().toString()))
             .andExpect(jsonPath("$.serviceId").value(service.getId().toString()))
             .andExpect(jsonPath("$.serviceName").value(service.getName()))
+            .andExpect(jsonPath("$.title").value(TITLE))
+            .andExpect(jsonPath("$.description").value(DESCRIPTION))
             .andExpect(jsonPath("$.environment").value("PRODUCTION"))
             .andExpect(jsonPath("$.severity").value("MAJOR"))
             .andExpect(jsonPath("$.status").value("OPEN"))
@@ -87,6 +92,8 @@ class IncidentControllerIntegrationTest {
         mockMvc.perform(get("/api/incidents/{id}", id))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(id))
+            .andExpect(jsonPath("$.title").value(TITLE))
+            .andExpect(jsonPath("$.description").value(DESCRIPTION))
             .andExpect(jsonPath("$.serviceName").value(service.getName()))
             .andExpect(jsonPath("$.severity").value("CRITICAL"));
     }
@@ -246,7 +253,9 @@ class IncidentControllerIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.severity").value("CRITICAL"))
             .andExpect(jsonPath("$.status").value("INVESTIGATING"))
-            .andExpect(jsonPath("$.serviceId").value(service.getId().toString())); // untouched
+            .andExpect(jsonPath("$.serviceId").value(service.getId().toString())) // untouched
+            .andExpect(jsonPath("$.title").value(TITLE))                          // untouched
+            .andExpect(jsonPath("$.description").value(DESCRIPTION));             // untouched
 
         // And the change was actually persisted.
         mockMvc.perform(get("/api/incidents/{id}", id))
@@ -320,6 +329,92 @@ class IncidentControllerIntegrationTest {
     }
 
     /** Lists this test's incidents. Extra query parameters are given as name, value pairs. */
+    @Test
+    void createIncident_withoutDescription_isAllowed() throws Exception {
+        mockMvc.perform(post("/api/incidents")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(createBodyWith(", \"title\": \"Short title\"")))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.title").value("Short title"))
+            .andExpect(jsonPath("$.description").doesNotExist());
+    }
+
+    @Test
+    void createIncident_missingTitle_returns400() throws Exception {
+        mockMvc.perform(post("/api/incidents")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(createBodyWith("")))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void createIncident_blankTitle_returns400() throws Exception {
+        // @NotBlank, not just @NotNull: whitespace isn't a title.
+        mockMvc.perform(post("/api/incidents")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(createBodyWith(", \"title\": \"   \"")))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void createIncident_titleAtTheLimit_isAllowed() throws Exception {
+        mockMvc.perform(post("/api/incidents")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(createBodyWith(", \"title\": \"" + "a".repeat(200) + "\"")))
+            .andExpect(status().isCreated());
+    }
+
+    @Test
+    void createIncident_titleTooLong_returns400() throws Exception {
+        // Must be rejected by validation (400), not by the VARCHAR(200) column (500).
+        mockMvc.perform(post("/api/incidents")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(createBodyWith(", \"title\": \"" + "a".repeat(201) + "\"")))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void createIncident_descriptionTooLong_returns400() throws Exception {
+        mockMvc.perform(post("/api/incidents")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(createBodyWith(
+                    ", \"title\": \"ok\", \"description\": \"" + "a".repeat(2001) + "\"")))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void patchIncident_updatesTitleAndDescription() throws Exception {
+        String id = createIncident("MINOR");
+
+        mockMvc.perform(patch("/api/incidents/{id}", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    { "title": "Checkout slow", "description": "p95 above 3s" }
+                    """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.title").value("Checkout slow"))
+            .andExpect(jsonPath("$.description").value("p95 above 3s"))
+            .andExpect(jsonPath("$.severity").value("MINOR")); // untouched
+
+        mockMvc.perform(get("/api/incidents/{id}", id))
+            .andExpect(jsonPath("$.title").value("Checkout slow"));
+    }
+
+    @Test
+    void patchIncident_titleTooLong_returns400AndChangesNothing() throws Exception {
+        String id = createIncident("MINOR");
+
+        mockMvc.perform(patch("/api/incidents/{id}", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    { "title": "%s" }
+                    """.formatted("a".repeat(201))))
+            .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/incidents/{id}", id))
+            .andExpect(jsonPath("$.title").value(TITLE));
+    }
+
     private ResultActions listForService(String... params) throws Exception {
         var request = get("/api/incidents").param("serviceId", service.getId().toString());
         for (int i = 0; i < params.length; i += 2) {
@@ -353,7 +448,14 @@ class IncidentControllerIntegrationTest {
 
     private static String createBody(UUID userId, UUID serviceId, String severity) {
         return """
-            { "userId": "%s", "serviceId": "%s", "severity": "%s" }
-            """.formatted(userId, serviceId, severity);
+            { "userId": "%s", "serviceId": "%s", "severity": "%s", "title": "%s", "description": "%s" }
+            """.formatted(userId, serviceId, severity, TITLE, DESCRIPTION);
+    }
+
+    /** A create body built from raw JSON fields, for the title and description validation tests. */
+    private String createBodyWith(String titleAndDescriptionFields) {
+        return """
+            { "userId": "%s", "serviceId": "%s", "severity": "LOW"%s }
+            """.formatted(user.getId(), service.getId(), titleAndDescriptionFields);
     }
 }
