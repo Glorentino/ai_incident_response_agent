@@ -1,0 +1,46 @@
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+}
+
+.layout {
+  display: flex;
+  min-height: 100vh;
+}
+
+.sidebar {
+  width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+  background: #1f2937;
+}
+
+.sidebar h1 {
+  font-size: 1.1rem;
+  color: white;
+  margin: 0 0 16px;
+}
+
+.sidebar a {
+  color: #d1d5db;
+  text-decoration: none;
+  padding: 8px 10px;
+  border-radius: 6px;
+}
+
+.sidebar a:hover {
+  background: #374151;
+}
+
+/* NavLink adds the "active" class to the link for the current page. */
+.sidebar a.active {
+  background: #4b5563;
+  color: white;
+}
+
+.content {
+  flex: 1;
+  padding: 24px 32px;
+}
