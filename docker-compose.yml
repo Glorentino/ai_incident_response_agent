@@ -11,6 +11,12 @@ services:
       - "127.0.0.1:5434:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      # $$ so the container's shell expands POSTGRES_USER, not Compose
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d incident_response"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   simulator-postgres:
     image: postgres:17
@@ -24,6 +30,64 @@ services:
       - "127.0.0.1:5435:5432"
     volumes:
       - simulator_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d shop"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./incident-response-api
+    container_name: incident-response-api
+    restart: unless-stopped
+    environment:
+      # Inside the Compose network the database is the "postgres" service on its container port
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/incident_response
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8080/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+
+  shop:
+    build: ./simulator
+    container_name: shop
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://simulator-postgres:5432/shop
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "127.0.0.1:8081:8081" # the shop itself
+      - "127.0.0.1:9081:9081" # actuator and the scenario switch: reachable from this machine only
+    depends_on:
+      simulator-postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:9081/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+
+  frontend:
+    build: ./frontend
+    container_name: incident-response-frontend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:80"
+    depends_on:
+      # nginx looks up "api" when it starts, so the API must exist (and be ready) first
+      api:
+        condition: service_healthy
 
 volumes:
   postgres_data:
