@@ -1,5 +1,5 @@
-import { apiGet, apiPatch } from "./client";
-import type { Page, Incident, IncidentStatus } from "./types";
+import { apiGet, apiPatch, apiPost } from "./client";
+import type { CreateIncidentRequest, Incident, IncidentStatus, Page } from "./types";
 
 export interface IncidentFilters { status?: string; severity?: string; page?: number}
 
@@ -17,4 +17,8 @@ export function fetchIncident(id: string) {
 
 export function updateIncidentStatus(id: string, status: IncidentStatus) {
     return apiPatch<Incident>(`/api/incidents/${id}`, { status })
+}
+
+export function createIncident(request: CreateIncidentRequest) {
+    return apiPost<Incident>('/api/incidents', request)
 }

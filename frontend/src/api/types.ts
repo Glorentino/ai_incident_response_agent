@@ -17,5 +17,26 @@ export interface Incident {
 
 export interface Page<T> {
     content: T[]
-    page: {size: number; number: number; totalElements: number; totalPages: number }
+    page: { size: number; number: number; totalElements: number; totalPages: number }
+}
+
+export interface CreateIncidentRequest {
+    userId: string
+    serviceId: string
+    title: string
+    description?: string
+    severity: Severity
+}
+
+export interface User {
+    id: string
+    firstName: string
+    lastName: string
+    role: string
+}
+
+export interface MonitoredService {
+    id: string
+    name: string
+    environment: string
 }

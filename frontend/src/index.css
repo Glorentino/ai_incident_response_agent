@@ -112,3 +112,47 @@ section h2 { font-size: 1rem; margin-bottom: 8px; }
 .actions button:hover:not(:disabled) { background: #f3f4f6; }
 .actions button:disabled { opacity: 0.5; cursor: wait; }
 .error { color: #b91c1c; }
+
+.incident-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 560px;
+}
+
+.incident-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 500;
+}
+
+.incident-form input,
+.incident-form select,
+.incident-form textarea {
+  padding: 8px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  font: inherit;
+  font-weight: normal;
+}
+
+.incident-form .error {
+  font-size: 0.85rem;
+  font-weight: normal;
+}
+
+.incident-form button {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 6px;
+  background: #1d4ed8;
+  color: white;
+  font: inherit;
+  cursor: pointer;
+}
+
+.incident-form button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
