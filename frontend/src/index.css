@@ -101,3 +101,14 @@ td a:hover {
 .severity-MAJOR    { background: #ffedd5; color: #c2410c; }
 .severity-MINOR    { background: #fef9c3; color: #a16207; }
 .severity-LOW      { background: #e0f2fe; color: #0369a1; }
+
+.detail-header { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+.detail-header h1 { margin: 0; }
+.meta { color: #6b7280; margin-top: 4px; }
+section { margin-top: 24px; }
+section h2 { font-size: 1rem; margin-bottom: 8px; }
+.actions { display: flex; gap: 8px; }
+.actions button { padding: 8px 14px; border: 1px solid #d1d5db; border-radius: 6px; background: white; cursor: pointer; }
+.actions button:hover:not(:disabled) { background: #f3f4f6; }
+.actions button:disabled { opacity: 0.5; cursor: wait; }
+.error { color: #b91c1c; }
