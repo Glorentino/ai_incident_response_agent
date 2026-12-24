@@ -156,3 +156,46 @@ section h2 { font-size: 1rem; margin-bottom: 8px; }
   opacity: 0.6;
   cursor: wait;
 }
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+
+.stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 20px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.stat-card:hover {
+  border-color: #9ca3af;
+  background: #f9fafb;
+}
+
+.stat-label {
+  font-size: 0.85rem;
+  color: #6b7280;
+}
+
+.stat-value {
+  font-size: 2rem;
+  font-weight: 700;
+}
+
+.section-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.section-header a {
+  color: #1d4ed8;
+  text-decoration: none;
+}
