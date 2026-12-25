@@ -54,7 +54,7 @@ services:
       test: ["CMD", "curl", "-fs", "http://localhost:8080/actuator/health"]
       interval: 10s
       timeout: 3s
-      retries: 12
+      retries: 3
       start_period: 20s
 
   shop:
@@ -75,7 +75,7 @@ services:
       test: ["CMD", "curl", "-fs", "http://localhost:9081/actuator/health"]
       interval: 10s
       timeout: 3s
-      retries: 12
+      retries: 3
       start_period: 20s
 
   frontend:
