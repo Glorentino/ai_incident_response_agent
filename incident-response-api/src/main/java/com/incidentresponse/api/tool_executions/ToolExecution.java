@@ -18,6 +18,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
+/** A record of one tool call made during an investigation. Written once and never changed, so it has no setters. */
 @Entity
 @Table(name = "tool_executions")
 public class ToolExecution {
@@ -32,6 +33,10 @@ public class ToolExecution {
 
     @Column(name = "tool_name", nullable = false)
     private String toolName;
+
+    /** The arguments the agent passed to the tool, as JSON. */
+    @Column(name = "input", columnDefinition = "text")
+    private String input;
 
     @Column(name = "result", columnDefinition = "text")
     private String result;
@@ -53,11 +58,13 @@ public class ToolExecution {
     public ToolExecution(
         Investigation investigation,
         String toolName,
+        String input,
         String result,
         Long durationMs
     ) {
         this.investigation = investigation;
         this.toolName = toolName;
+        this.input = input;
         this.result = result;
         this.durationMs = durationMs;
     }
@@ -65,13 +72,9 @@ public class ToolExecution {
     public UUID getId() { return id; }
     public Investigation getInvestigation() { return investigation; }
     public String getToolName() { return toolName; }
+    public String getInput() { return input; }
     public String getResult() { return result; }
     public Long getDurationMs() { return durationMs; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
-
-    public void setInvestigation(Investigation investigation) { this.investigation = investigation; }
-    public void setToolName(String toolName) { this.toolName = toolName; }
-    public void setResult(String result) { this.result = result; }
-    public void setDurationMs(Long durationMs) { this.durationMs = durationMs; }
 }
