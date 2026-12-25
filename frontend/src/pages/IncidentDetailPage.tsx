@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router'
 import type { IncidentStatus } from '../api/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ApiError } from '../api/client'
 import { fetchIncident, updateIncidentStatus } from '../api/incidents'
 
 const NEXT_STATUSES: Record<IncidentStatus, IncidentStatus[]> = {
@@ -35,7 +36,16 @@ export default function IncidentDetailPage() {
   })
 
   if (isPending) return <p>Loading...</p>
-  if (isError) return <p>{error.message}</p>
+  if (isError) {
+    // A malformed id (400) and an unknown id (404) mean the same thing to a user
+    const notFound = error instanceof ApiError && (error.status === 404 || error.status === 400)
+    return (
+      <>
+        <Link to="/incidents">← Back to incidents</Link>
+        <p className="error">{notFound ? 'Incident not found.' : error.message}</p>
+      </>
+    )
+  }
 
   return (
     <>
