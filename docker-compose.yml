@@ -107,6 +107,24 @@ services:
       - loki_data:/loki
     ports:
       - "127.0.0.1:3100:3100"
+  
+  alloy:
+    image: grafana/alloy:v1.23.0
+    container_name: alloy
+    restart: unless-stopped
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./infrastructure/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy_data:/var/lib/alloy/data
+    ports:
+      - "127.0.0.1:12345:12345"
+    depends_on:
+      - loki
 
   frontend:
     build: ./frontend
@@ -124,3 +142,4 @@ volumes:
   simulator_postgres_data:
   prometheus_data:
   loki_data:
+  alloy_data:

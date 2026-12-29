@@ -1,0 +1,34 @@
+// 1. Ask Docker which containers are running.
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+// 2. Keep only the shop, and give its logs a "service" label.
+discovery.relabel "shop" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/shop"
+    action        = "keep"
+  }
+
+  rule {
+    target_label = "service"
+    replacement  = "shop"
+  }
+}
+
+// 3. Read those containers' log output.
+loki.source.docker "shop" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.shop.output
+  forward_to = [loki.write.local.receiver]
+}
+
+// 4. Send the lines to Loki (retries if Loki is down).
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
