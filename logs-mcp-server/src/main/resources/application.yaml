@@ -1,0 +1,19 @@
+spring:
+  application:
+    name: logs-mcp-server
+  ai:
+    mcp:
+      server:
+        name: logs-mcp-server
+        version: 0.0.1
+        # The default is the older SSE transport, despite what the docs say
+        protocol: STREAMABLE
+
+server:
+  port: 8091
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
