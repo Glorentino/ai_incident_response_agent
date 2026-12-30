@@ -92,8 +92,13 @@ public class LogSearchTools {
     }
 
     /**
-     * Turns user text into a LogQL string literal. Escaping \ and " means the text can only ever be
-     * searched for: it can't end the string early and add query syntax of its own.
+     * Turns user text into a LogQL string literal that matches it inside a stored JSON log line.
+     *
+     * Escaped twice, in this order:
+     * 1. As JSON: the shop's lines are JSON, so a quote in a message is stored as \" and a
+     *    backslash as \\. Without this, searching for said "hello" would never match.
+     * 2. As LogQL: so the text can only ever be searched for. It can't end the string early
+     *    and add query syntax of its own.
      */
     static String quote(String text) {
         if (text.length() > MAX_CONTAINS_LENGTH) {
@@ -102,7 +107,13 @@ public class LogSearchTools {
         if (text.chars().anyMatch(Character::isISOControl)) {
             throw new IllegalArgumentException("'contains' can't include line breaks or other control characters");
         }
-        return '"' + text.replace("\\", "\\\\").replace("\"", "\\\"") + '"';
+        String asStoredInJson = escape(text);
+        return '"' + escape(asStoredInJson) + '"';
+    }
+
+    /** Puts a backslash before every backslash and quote. JSON and LogQL strings both use this rule. */
+    private static String escape(String text) {
+        return text.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     private static int inRange(String name, Integer value, int defaultValue, int max) {
