@@ -6,6 +6,7 @@ spring:
       server:
         name: metrics-mcp-server
         version: 0.0.1
+        # The default is the older SSE transport, despite what the docs say
         protocol: STREAMABLE
 
 server:
@@ -16,3 +17,9 @@ management:
     web:
       exposure:
         include: health
+
+prometheus:
+  url: http://localhost:9090
+  # The only services the tools may read (each is a Prometheus "job"). Anything else is rejected.
+  allowed-services:
+    - shop
