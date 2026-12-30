@@ -17,3 +17,9 @@ management:
     web:
       exposure:
         include: health
+
+loki:
+  url: http://localhost:3100
+  # The only services the tools may read. Anything else is rejected before Loki is asked.
+  allowed-services:
+    - shop
