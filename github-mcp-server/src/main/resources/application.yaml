@@ -1,0 +1,30 @@
+spring:
+  config:
+    # GITHUB_TOKEN lives in the project's .env, so there is no need to export it first
+    import: optional:file:../.env[.properties]
+  application:
+    name: github-mcp-server
+  ai:
+    mcp:
+      server:
+        name: github-mcp-server
+        version: 0.0.1
+        # The default is the older SSE transport, despite what the docs say
+        protocol: STREAMABLE
+
+server:
+  port: 8093
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+github:
+  api-url: https://api.github.com
+  # A fine-grained token with read-only Contents access to the repositories below. Never commit it.
+  token: ${GITHUB_TOKEN:}
+  # The only repositories the tools may read. Anything else is rejected before GitHub is called.
+  allowed-repositories:
+    - Glorentino/shop-service
