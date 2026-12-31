@@ -126,6 +126,56 @@ services:
     depends_on:
       - loki
 
+  logs-mcp:
+    build: ./logs-mcp-server
+    container_name: logs-mcp
+    restart: unless-stopped
+    environment:
+      LOKI_URL: http://loki:3100
+    ports:
+      - "127.0.0.1:8091:8091"
+    depends_on:
+      - loki
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8091/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 20s
+
+  metrics-mcp:
+    build: ./metrics-mcp-server
+    container_name: metrics-mcp
+    restart: unless-stopped
+    environment:
+      PROMETHEUS_URL: http://prometheus:9090
+    ports:
+      - "127.0.0.1:8092:8092"
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8092/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 20s
+
+  github-mcp:
+    build: ./github-mcp-server
+    container_name: github-mcp
+    restart: unless-stopped
+    environment:
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    ports:
+      - "127.0.0.1:8093:8093"
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8093/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 20s
+
   frontend:
     build: ./frontend
     container_name: incident-response-frontend

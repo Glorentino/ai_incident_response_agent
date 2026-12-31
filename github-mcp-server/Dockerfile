@@ -1,0 +1,20 @@
+FROM eclipse-temurin:21-jdk AS build
+WORKDIR /app
+
+COPY mvnw pom.xml ./
+COPY .mvn .mvn
+RUN ./mvnw dependency:go-offline -q
+
+COPY src src
+RUN ./mvnw package -DskipTests -q
+
+FROM eclipse-temurin:21-jre
+WORKDIR /app
+
+RUN useradd --system --no-create-home app
+USER app
+
+COPY --from=build /app/target/*.jar app.jar
+
+EXPOSE 8093
+ENTRYPOINT ["java", "-jar", "app.jar"]
