@@ -46,6 +46,10 @@ services:
       DB_USERNAME: ${DB_USERNAME}
       DB_PASSWORD: ${DB_PASSWORD}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # The MCP servers by their Compose service names. No depends_on: the API starts without them
+      MCP_LOGS_URL: http://logs-mcp:8091
+      MCP_METRICS_URL: http://metrics-mcp:8092
+      MCP_GITHUB_URL: http://github-mcp:8093
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:

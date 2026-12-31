@@ -27,6 +27,29 @@ spring:
           model: claude-opus-5-6
           # Thinking counts toward this limit, so leave room beyond the visible answer
           max-tokens: 16000
+    mcp:
+      client:
+        name: incident-response-api
+        # Don't connect at startup: an MCP server that is down must not stop the incident API from starting.
+        # Each server is connected on first use, and again on a later call if it was down.
+        initialized: false
+        # Spring AI's combined tool list fails as a whole when one server is down; McpToolDiscovery
+        # lists each server's tools separately instead
+        toolcallback:
+          enabled: false
+        request-timeout: 20s
+        streamable-http:
+          connections:
+            # The key names the server. Override the URLs with MCP_*_URL: in Docker Compose they are service names
+            logs:
+              url: ${MCP_LOGS_URL:http://localhost:8091}
+              endpoint: /mcp
+            metrics:
+              url: ${MCP_METRICS_URL:http://localhost:8092}
+              endpoint: /mcp
+            github:
+              url: ${MCP_GITHUB_URL:http://localhost:8093}
+              endpoint: /mcp
 
   data:
     web:
