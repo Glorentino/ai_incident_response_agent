@@ -1,6 +1,7 @@
 package com.incidentresponse.api.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -13,8 +14,11 @@ import org.junit.jupiter.api.Test;
 
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.spec.McpSchema;
+import tools.jackson.databind.json.JsonMapper;
 
 class McpToolDiscoveryTest {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     @Test
     void listsEachServersTools_underItsConnectionName() {
@@ -60,6 +64,32 @@ class McpToolDiscoveryTest {
     }
 
     @Test
+    void toolCallbacks_comeFromEveryServerThatAnswers() {
+        McpToolDiscovery discovery = discoveryOf(
+            client("logs", () -> tools("search_application_logs")),
+            client("github", () -> {
+                throw new RuntimeException(new ConnectException());
+            }),
+            client("metrics", () -> tools("get_error_rate")));
+
+        assertThat(discovery.toolCallbacks())
+            .extracting(callback -> callback.getToolDefinition().name(), callback -> ((McpToolCallback) callback).server())
+            .containsExactly(tuple("search_application_logs", "logs"), tuple("get_error_rate", "metrics"));
+    }
+
+    /** The model calls a tool by its name alone, so a second tool with the same name is left out. */
+    @Test
+    void toolCallbacks_keepOnlyTheFirstToolOfAName() {
+        McpToolDiscovery discovery = discoveryOf(
+            client("logs", () -> tools("search_application_logs")),
+            client("other", () -> tools("search_application_logs", "get_recent_commits")));
+
+        assertThat(discovery.toolCallbacks())
+            .extracting(callback -> callback.getToolDefinition().name(), callback -> ((McpToolCallback) callback).server())
+            .containsExactly(tuple("search_application_logs", "logs"), tuple("get_recent_commits", "other"));
+    }
+
+    @Test
     void describe_namesTheUsefulCause() {
         assertThat(McpToolDiscovery.describe(new RuntimeException("Client failed", new ConnectException())))
             .isEqualTo("Connection refused");
@@ -72,7 +102,7 @@ class McpToolDiscoveryTest {
 
     @Test
     void withNoServersConfigured_thereIsNothingToList() {
-        assertThat(new McpToolDiscovery(List.of()).status()).isEmpty();
+        assertThat(new McpToolDiscovery(List.of(), JSON).status()).isEmpty();
     }
 
     // --- helpers ---
@@ -90,6 +120,6 @@ class McpToolDiscoveryTest {
     }
 
     private static McpToolDiscovery discoveryOf(McpSyncClient... clients) {
-        return new McpToolDiscovery(List.of(clients));
+        return new McpToolDiscovery(List.of(clients), JSON);
     }
 }

@@ -1,11 +1,15 @@
 package com.incidentresponse.api.mcp;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.AfterAll;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.execution.ToolExecutionException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -17,10 +21,12 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import com.incidentresponse.api.TestcontainersConfiguration;
 
+import tools.jackson.databind.json.JsonMapper;
+
 /**
  * Starts the whole API with its real MCP clients and the real configuration from application.yaml,
  * pointed at fake MCP servers. The github server is down when the API starts, which used to stop
- * the API from starting at all.
+ * the API from starting at all. Tools are called the way Spring AI calls them when the model asks.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -48,6 +54,12 @@ class McpDiscoveryIntegrationTest {
     @Autowired
     private MockMvc mockMvc;
 
+    @Autowired
+    private McpToolDiscovery discovery;
+
+    @Autowired
+    private JsonMapper jsonMapper;
+
     @Test
     void listsTheToolsOfEveryReachableServer_overMcp() throws Exception {
         mockMvc.perform(get("/api/mcp/servers"))
@@ -71,5 +83,35 @@ class McpDiscoveryIntegrationTest {
                 .andExpect(jsonPath("$[?(@.server == 'github')].tools[*]")
                     .value(contains("get_commit_details", "get_recent_commits")));
         }
+    }
+
+    // --- the tools as Spring AI gets them ---
+
+    @Test
+    void toolCallbacks_runTheToolOverMcp_withTheModelsArguments() {
+        ToolCallback search = callback("search_application_logs");
+
+        String result = search.call("{\"service\":\"shop\",\"level\":\"ERROR\",\"minutes\":15}");
+
+        // Compared as JSON, where the order of keys doesn't matter
+        assertThat(jsonMapper.readTree(result)).isEqualTo(jsonMapper.readTree("""
+            {"tool": "search_application_logs", "arguments": {"service": "shop", "level": "ERROR", "minutes": 15}}
+            """));
+    }
+
+    @Test
+    void toolCallbacks_handAToolsErrorBack_asSpringAiExpects() {
+        ToolCallback errorRate = callback("get_error_rate");
+
+        assertThatThrownBy(() -> errorRate.call("{\"service\":\"nope\"}"))
+            .isInstanceOf(ToolExecutionException.class)
+            .hasMessage("Unknown service 'nope'. Available: shop");
+    }
+
+    private ToolCallback callback(String name) {
+        return discovery.toolCallbacks().stream()
+            .filter(callback -> callback.getToolDefinition().name().equals(name))
+            .findFirst()
+            .orElseThrow();
     }
 }

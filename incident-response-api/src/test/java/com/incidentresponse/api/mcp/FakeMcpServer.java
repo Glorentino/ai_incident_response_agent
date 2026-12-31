@@ -16,8 +16,10 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Just enough of an MCP server, over Streamable HTTP at /mcp, for the API's real MCP client to
- * connect and list tools: initialize (which starts a session), the initialized notification, and
- * tools/list. Listing is all discovery needs; calling tools is tested elsewhere.
+ * connect, list and call tools: initialize (which starts a session), the initialized notification,
+ * tools/list and tools/call. A call answers with the tool's name and the arguments it got, so a test
+ * can see exactly what arrived; "service": "nope" gets an error, written twice over the way Spring
+ * AI's MCP server writes it.
  */
 class FakeMcpServer implements AutoCloseable {
 
@@ -63,6 +65,17 @@ class FakeMcpServer implements AutoCloseable {
         server.stop(0);
     }
 
+    private Map<String, Object> call(JsonNode params) {
+        String tool = params.path("name").asString();
+        Object arguments = json.treeToValue(params.path("arguments"), Object.class);
+        if ("nope".equals(params.path("arguments").path("service").asString())) {
+            String error = "Unknown service 'nope'. Available: shop";
+            return Map.of("content", List.of(Map.of("type", "text", "text", error + "\n" + error)), "isError", true);
+        }
+        String text = json.writeValueAsString(Map.of("tool", tool, "arguments", arguments));
+        return Map.of("content", List.of(Map.of("type", "text", "text", text)), "isError", false);
+    }
+
     private void handle(HttpExchange exchange) throws IOException {
         try (exchange) {
             if (!"POST".equals(exchange.getRequestMethod())) {
@@ -88,6 +101,7 @@ class FakeMcpServer implements AutoCloseable {
                     .map(name -> Map.of("name", name, "description", "A fake tool",
                         "inputSchema", Map.of("type", "object")))
                     .toList());
+                case "tools/call" -> call(request.path("params"));
                 default -> null;
             };
             Map<String, Object> response = new LinkedHashMap<>();

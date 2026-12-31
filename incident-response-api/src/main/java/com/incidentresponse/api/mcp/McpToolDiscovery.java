@@ -3,11 +3,14 @@ package com.incidentresponse.api.mcp;
 import java.net.ConnectException;
 import java.net.http.HttpTimeoutException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeoutException;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -16,6 +19,7 @@ import org.springframework.stereotype.Service;
 
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.spec.McpSchema;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Asks each configured MCP server which tools it offers. Servers are asked one by one, so a server
@@ -28,15 +32,17 @@ public class McpToolDiscovery {
     private static final Logger log = LoggerFactory.getLogger(McpToolDiscovery.class);
 
     private final List<McpSyncClient> clients;
+    private final JsonMapper json;
 
     /** One client per connection in spring.ai.mcp.client.streamable-http.connections; none when MCP is disabled. */
     @Autowired
-    public McpToolDiscovery(ObjectProvider<List<McpSyncClient>> clients) {
-        this(clients.getIfAvailable(List::of));
+    public McpToolDiscovery(ObjectProvider<List<McpSyncClient>> clients, JsonMapper json) {
+        this(clients.getIfAvailable(List::of), json);
     }
 
-    McpToolDiscovery(List<McpSyncClient> clients) {
+    McpToolDiscovery(List<McpSyncClient> clients, JsonMapper json) {
         this.clients = List.copyOf(clients);
+        this.json = json;
     }
 
     /** One server's tools, or why it couldn't be asked. */
@@ -59,6 +65,30 @@ public class McpToolDiscovery {
             }
         }
         return servers;
+    }
+
+    /**
+     * The tools to offer the model, from every server that answers now. Called for each investigation,
+     * not once at startup, so a server that was down earlier is back in as soon as it answers.
+     */
+    public List<ToolCallback> toolCallbacks() {
+        Map<String, ToolCallback> byName = new LinkedHashMap<>();
+        for (DiscoveredServer server : discover()) {
+            if (!server.available()) {
+                log.warn("MCP server '{}' unavailable ({}); continuing without its tools", server.name(), server.error());
+                continue;
+            }
+            for (McpSchema.Tool tool : server.tools()) {
+                McpToolCallback callback = new McpToolCallback(server.name(), server.client(), tool, json);
+                // The model calls tools by name, so two tools with one name couldn't be told apart
+                ToolCallback earlier = byName.putIfAbsent(tool.name(), callback);
+                if (earlier != null) {
+                    log.warn("MCP server '{}' offers tool '{}', which server '{}' already offers; leaving the second one out",
+                        server.name(), tool.name(), ((McpToolCallback) earlier).server());
+                }
+            }
+        }
+        return List.copyOf(byName.values());
     }
 
     public List<McpServerStatus> status() {
