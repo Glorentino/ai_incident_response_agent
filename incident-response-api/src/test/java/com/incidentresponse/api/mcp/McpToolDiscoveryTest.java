@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.net.ConnectException;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Supplier;
@@ -102,7 +103,7 @@ class McpToolDiscoveryTest {
 
     @Test
     void withNoServersConfigured_thereIsNothingToList() {
-        assertThat(new McpToolDiscovery(List.of(), JSON).status()).isEmpty();
+        assertThat(new McpToolDiscovery(List.of(), JSON, null, Duration.ofSeconds(15)).status()).isEmpty();
     }
 
     // --- helpers ---
@@ -120,6 +121,6 @@ class McpToolDiscoveryTest {
     }
 
     private static McpToolDiscovery discoveryOf(McpSyncClient... clients) {
-        return new McpToolDiscovery(List.of(clients), JSON);
+        return new McpToolDiscovery(List.of(clients), JSON, null, Duration.ofSeconds(15));
     }
 }

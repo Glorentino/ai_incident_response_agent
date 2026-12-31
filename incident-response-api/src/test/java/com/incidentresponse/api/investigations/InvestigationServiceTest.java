@@ -27,7 +27,9 @@ import com.incidentresponse.api.investigations.dto.InvestigationDetailResponse;
 import com.incidentresponse.api.investigations.dto.InvestigationResponse;
 import com.incidentresponse.api.shared.ConflictException;
 import com.incidentresponse.api.shared.NotFoundException;
+import com.incidentresponse.api.tool_executions.ToolCall;
 import com.incidentresponse.api.tool_executions.ToolExecution;
+import com.incidentresponse.api.tool_executions.ToolExecutionStatus;
 import com.incidentresponse.api.tool_executions.ToolExecutionRepository;
 
 /**
@@ -189,8 +191,10 @@ class InvestigationServiceTest {
         void getById_includesToolExecutionsInOrder() {
             Investigation investigation = storedInvestigation();
             when(toolExecutionRepository.findByInvestigationIdOrderByCreatedAtAsc(INVESTIGATION_ID)).thenReturn(List.of(
-                new ToolExecution(investigation, "search_logs", "{\"level\":\"ERROR\"}", "2 errors", 40L),
-                new ToolExecution(investigation, "query_metrics", "{\"query\":\"up\"}", "1", 15L)));
+                new ToolExecution(investigation, new ToolCall("logs", "search_logs", "{\"level\":\"ERROR\"}",
+                    ToolExecutionStatus.SUCCEEDED, "2 errors", null, 40L)),
+                new ToolExecution(investigation, new ToolCall("metrics", "query_metrics", "{\"query\":\"up\"}",
+                    ToolExecutionStatus.TIMED_OUT, null, "The metrics MCP server did not answer within 15 seconds.", 15_000L))));
 
             InvestigationDetailResponse detail = service.getById(INVESTIGATION_ID);
 
@@ -199,6 +203,8 @@ class InvestigationServiceTest {
             assertThat(detail.getToolExecutions().get(0).getToolName()).isEqualTo("search_logs");
             assertThat(detail.getToolExecutions().get(0).getInput()).isEqualTo("{\"level\":\"ERROR\"}");
             assertThat(detail.getToolExecutions().get(1).getToolName()).isEqualTo("query_metrics");
+            assertThat(detail.getToolExecutions().get(1).getStatus()).isEqualTo(ToolExecutionStatus.TIMED_OUT);
+            assertThat(detail.getToolExecutions().get(1).getError()).startsWith("The metrics MCP server did not answer");
         }
 
         @Test
@@ -303,7 +309,8 @@ class InvestigationServiceTest {
         void recordToolExecution_savesWhatTheAgentAskedAndGot() {
             Investigation investigation = storedInvestigation();
 
-            service.recordToolExecution(INVESTIGATION_ID, "search_logs", "{\"service\":\"shop\"}", "3 matching lines", 87L);
+            service.recordToolExecution(INVESTIGATION_ID, new ToolCall("logs", "search_logs", "{\"service\":\"shop\"}",
+                ToolExecutionStatus.SUCCEEDED, "3 matching lines", null, 87L));
 
             ArgumentCaptor<ToolExecution> saved = ArgumentCaptor.forClass(ToolExecution.class);
             verify(toolExecutionRepository).save(saved.capture());
@@ -312,6 +319,9 @@ class InvestigationServiceTest {
             assertThat(saved.getValue().getInput()).isEqualTo("{\"service\":\"shop\"}");
             assertThat(saved.getValue().getResult()).isEqualTo("3 matching lines");
             assertThat(saved.getValue().getDurationMs()).isEqualTo(87L);
+            assertThat(saved.getValue().getServer()).isEqualTo("logs");
+            assertThat(saved.getValue().getStatus()).isEqualTo(ToolExecutionStatus.SUCCEEDED);
+            assertThat(saved.getValue().getError()).isNull();
         }
     }
 }

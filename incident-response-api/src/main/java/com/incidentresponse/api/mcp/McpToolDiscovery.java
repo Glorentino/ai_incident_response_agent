@@ -2,6 +2,7 @@ package com.incidentresponse.api.mcp;
 
 import java.net.ConnectException;
 import java.net.http.HttpTimeoutException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -13,9 +14,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
+
+import com.incidentresponse.api.investigations.InvestigationService;
 
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -33,16 +37,24 @@ public class McpToolDiscovery {
 
     private final List<McpSyncClient> clients;
     private final JsonMapper json;
+    private final InvestigationService investigations;
+    private final Duration timeout;
 
-    /** One client per connection in spring.ai.mcp.client.streamable-http.connections; none when MCP is disabled. */
+    /**
+     * clients: one per connection in spring.ai.mcp.client.streamable-http.connections, none when MCP is
+     * disabled. timeout: how long the MCP client waits for any answer, so also how long one tool call may take.
+     */
     @Autowired
-    public McpToolDiscovery(ObjectProvider<List<McpSyncClient>> clients, JsonMapper json) {
-        this(clients.getIfAvailable(List::of), json);
+    public McpToolDiscovery(ObjectProvider<List<McpSyncClient>> clients, JsonMapper json,
+        InvestigationService investigations, @Value("${spring.ai.mcp.client.request-timeout:20s}") Duration timeout) {
+        this(clients.getIfAvailable(List::of), json, investigations, timeout);
     }
 
-    McpToolDiscovery(List<McpSyncClient> clients, JsonMapper json) {
+    McpToolDiscovery(List<McpSyncClient> clients, JsonMapper json, InvestigationService investigations, Duration timeout) {
         this.clients = List.copyOf(clients);
         this.json = json;
+        this.investigations = investigations;
+        this.timeout = timeout;
     }
 
     /** One server's tools, or why it couldn't be asked. */
@@ -79,7 +91,7 @@ public class McpToolDiscovery {
                 continue;
             }
             for (McpSchema.Tool tool : server.tools()) {
-                McpToolCallback callback = new McpToolCallback(server.name(), server.client(), tool, json);
+                McpToolCallback callback = new McpToolCallback(server.name(), server.client(), tool, json, investigations, timeout);
                 // The model calls tools by name, so two tools with one name couldn't be told apart
                 ToolCallback earlier = byName.putIfAbsent(tool.name(), callback);
                 if (earlier != null) {
@@ -121,6 +133,16 @@ public class McpToolDiscovery {
         String name = client.getClientInfo().name();
         int separator = name.lastIndexOf(" - ");
         return separator < 0 ? name : name.substring(separator + 3);
+    }
+
+    /** Whether the server simply didn't answer in time, as opposed to refusing or failing. */
+    static boolean isTimeout(Throwable ex) {
+        for (Throwable cause = ex; cause != null; cause = cause.getCause() == cause ? null : cause.getCause()) {
+            if (cause instanceof HttpTimeoutException || cause instanceof TimeoutException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

@@ -37,7 +37,9 @@ spring:
         # lists each server's tools separately instead
         toolcallback:
           enabled: false
-        request-timeout: 20s
+        # The longest wait for any answer from an MCP server, so also the time limit on one tool call.
+        # Normal calls take under a second; the GitHub server gives up on GitHub itself after 10 s.
+        request-timeout: 15s
         streamable-http:
           connections:
             # The key names the server. Override the URLs with MCP_*_URL: in Docker Compose they are service names

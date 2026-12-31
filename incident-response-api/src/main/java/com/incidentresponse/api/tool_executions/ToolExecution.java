@@ -10,6 +10,8 @@ import com.incidentresponse.api.investigations.Investigation;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -31,6 +33,10 @@ public class ToolExecution {
     @JoinColumn(name = "investigation_id", nullable = false)
     private Investigation investigation;
 
+    /** The MCP server the tool came from: logs, metrics or github. */
+    @Column(name = "server")
+    private String server;
+
     @Column(name = "tool_name", nullable = false)
     private String toolName;
 
@@ -38,8 +44,17 @@ public class ToolExecution {
     @Column(name = "input", columnDefinition = "text")
     private String input;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false)
+    private ToolExecutionStatus status;
+
+    /** What the tool returned. Null when the call failed. */
     @Column(name = "result", columnDefinition = "text")
     private String result;
+
+    /** What the agent was told instead of a result. Null when the call succeeded. */
+    @Column(name = "error", columnDefinition = "text")
+    private String error;
 
     /** Duration in milliseconds. */
     @Column(name = "duration_ms")
@@ -55,23 +70,23 @@ public class ToolExecution {
 
     protected ToolExecution() {}
 
-    public ToolExecution(
-        Investigation investigation,
-        String toolName,
-        String input,
-        String result,
-        Long durationMs
-    ) {
+    public ToolExecution(Investigation investigation, ToolCall call) {
         this.investigation = investigation;
-        this.toolName = toolName;
-        this.input = input;
-        this.result = result;
-        this.durationMs = durationMs;
+        this.server = call.server();
+        this.toolName = call.toolName();
+        this.input = call.input();
+        this.status = call.status();
+        this.result = call.result();
+        this.error = call.error();
+        this.durationMs = call.durationMs();
     }
 
     public UUID getId() { return id; }
     public Investigation getInvestigation() { return investigation; }
+    public String getServer() { return server; }
     public String getToolName() { return toolName; }
+    public ToolExecutionStatus getStatus() { return status; }
+    public String getError() { return error; }
     public String getInput() { return input; }
     public String getResult() { return result; }
     public Long getDurationMs() { return durationMs; }

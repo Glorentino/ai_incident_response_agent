@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Executors;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -19,7 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
  * connect, list and call tools: initialize (which starts a session), the initialized notification,
  * tools/list and tools/call. A call answers with the tool's name and the arguments it got, so a test
  * can see exactly what arrived; "service": "nope" gets an error, written twice over the way Spring
- * AI's MCP server writes it.
+ * AI's MCP server writes it, and "sleepSeconds": n makes the call that slow.
  */
 class FakeMcpServer implements AutoCloseable {
 
@@ -31,6 +32,8 @@ class FakeMcpServer implements AutoCloseable {
         this.tools = tools;
         this.server = HttpServer.create(new InetSocketAddress("localhost", port), 0);
         server.createContext("/mcp", this::handle);
+        // One thread per request: by default the JDK server answers one at a time, so a slow call would hold up the rest
+        server.setExecutor(Executors.newCachedThreadPool());
         server.start();
     }
 
@@ -71,6 +74,14 @@ class FakeMcpServer implements AutoCloseable {
         if ("nope".equals(params.path("arguments").path("service").asString())) {
             String error = "Unknown service 'nope'. Available: shop";
             return Map.of("content", List.of(Map.of("type", "text", "text", error + "\n" + error)), "isError", true);
+        }
+        int sleepSeconds = params.path("arguments").path("sleepSeconds").asInt(0);
+        if (sleepSeconds > 0) {
+            try {
+                Thread.sleep(sleepSeconds * 1000L);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
         }
         String text = json.writeValueAsString(Map.of("tool", tool, "arguments", arguments));
         return Map.of("content", List.of(Map.of("type", "text", "text", text)), "isError", false);

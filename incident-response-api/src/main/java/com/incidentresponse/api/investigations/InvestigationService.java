@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.incidentresponse.api.incidents.Incident;
@@ -14,6 +15,7 @@ import com.incidentresponse.api.investigations.dto.InvestigationDetailResponse;
 import com.incidentresponse.api.investigations.dto.InvestigationResponse;
 import com.incidentresponse.api.shared.ConflictException;
 import com.incidentresponse.api.shared.NotFoundException;
+import com.incidentresponse.api.tool_executions.ToolCall;
 import com.incidentresponse.api.tool_executions.ToolExecution;
 import com.incidentresponse.api.tool_executions.ToolExecutionRepository;
 
@@ -94,11 +96,16 @@ public class InvestigationService {
         findInvestigation(id).fail(reason);
     }
 
-    /** Records one tool call. A new entity isn't tracked yet, so this one does need save(). */
-    @Transactional
-    public void recordToolExecution(UUID id, String toolName, String input, String result, long durationMs) {
+    /**
+     * Records one tool call. A new entity isn't tracked yet, so this one does need save().
+     *
+     * <p>REQUIRES_NEW: the row commits on its own, straight away. If the investigation fails later,
+     * the calls that led up to the failure are still there to look at.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void recordToolExecution(UUID id, ToolCall call) {
         Investigation investigation = findInvestigation(id);
-        toolExecutionRepository.save(new ToolExecution(investigation, toolName, input, result, durationMs));
+        toolExecutionRepository.save(new ToolExecution(investigation, call));
     }
 
     private Investigation findInvestigation(UUID id) {
