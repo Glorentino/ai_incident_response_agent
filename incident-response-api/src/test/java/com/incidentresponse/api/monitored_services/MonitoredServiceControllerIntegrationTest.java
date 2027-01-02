@@ -3,9 +3,12 @@ package com.incidentresponse.api.monitored_services;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -165,6 +168,125 @@ class MonitoredServiceControllerIntegrationTest {
         mockMvc.perform(get(URL))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[*].id", hasItem(id)));
+    }
+
+    // --- integrations: where the agent finds the service's data ---
+
+    @Test
+    void create_withIntegrations_returnsThem() throws Exception {
+        create("""
+            { "name": "%s", "environment": "PRODUCTION",
+              "integrations": { "logService": "payments", "metricsJob": "payments-api", "githubRepository": "acme/payments" } }
+            """.formatted(name))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.integrations.logService").value("payments"))
+            .andExpect(jsonPath("$.integrations.metricsJob").value("payments-api"))
+            .andExpect(jsonPath("$.integrations.githubRepository").value("acme/payments"));
+    }
+
+    @Test
+    void create_withoutIntegrations_returnsThemEmpty() throws Exception {
+        String id = createAndGetId(name, "PRODUCTION");
+
+        // Read back from the database, where all three columns are null
+        mockMvc.perform(get(URL + "/{id}", id))
+            .andExpect(jsonPath("$.integrations.logService").value(nullValue()))
+            .andExpect(jsonPath("$.integrations.metricsJob").value(nullValue()))
+            .andExpect(jsonPath("$.integrations.githubRepository").value(nullValue()));
+    }
+
+    @Test
+    void create_repositoryNotOwnerSlashName_returns400() throws Exception {
+        create("""
+            { "name": "%s", "environment": "PRODUCTION", "integrations": { "githubRepository": "payments" } }
+            """.formatted(name))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errors['integrations.githubRepository']")
+                .value("must be owner/name, for example Glorentino/shop-service"));
+    }
+
+    @Test
+    void updateIntegrations_replacesThem() throws Exception {
+        String id = createAndGetId(name, "PRODUCTION");
+
+        updateIntegrations(id, """
+            { "logService": "payments", "metricsJob": "payments-api", "githubRepository": "acme/payments" }
+            """)
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.integrations.githubRepository").value("acme/payments"));
+
+        mockMvc.perform(get(URL + "/{id}", id))
+            .andExpect(jsonPath("$.integrations.logService").value("payments"))
+            .andExpect(jsonPath("$.integrations.metricsJob").value("payments-api"))
+            .andExpect(jsonPath("$.integrations.githubRepository").value("acme/payments"));
+    }
+
+    @Test
+    void updateIntegrations_fieldLeftOut_isCleared() throws Exception {
+        String id = createAndGetId(name, "PRODUCTION");
+        updateIntegrations(id, """
+            { "logService": "payments", "metricsJob": "payments-api", "githubRepository": "acme/payments" }
+            """).andExpect(status().isOk());
+
+        updateIntegrations(id, """
+            { "logService": "payments" }
+            """).andExpect(status().isOk());
+
+        mockMvc.perform(get(URL + "/{id}", id))
+            .andExpect(jsonPath("$.integrations.logService").value("payments"))
+            .andExpect(jsonPath("$.integrations.metricsJob").value(nullValue()))
+            .andExpect(jsonPath("$.integrations.githubRepository").value(nullValue()));
+    }
+
+    /** These values end up inside LogQL and PromQL queries, so quotes and braces are refused. */
+    @Test
+    void updateIntegrations_valueThatCouldChangeAQuery_returns400() throws Exception {
+        String id = createAndGetId(name, "PRODUCTION");
+
+        updateIntegrations(id, """
+            { "logService": "shop\\"} or {job=~\\".+" }
+            """)
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errors.logService").value("may contain only letters, digits, '.', '_' and '-'"));
+    }
+
+    @Test
+    void updateIntegrations_emptyValue_returns400() throws Exception {
+        String id = createAndGetId(name, "PRODUCTION");
+
+        updateIntegrations(id, """
+            { "metricsJob": "" }
+            """)
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errors.metricsJob", notNullValue()));
+    }
+
+    @Test
+    void updateIntegrations_unknownId_returns404() throws Exception {
+        updateIntegrations(UUID.randomUUID().toString(), "{}")
+            .andExpect(status().isNotFound());
+    }
+
+    /** V8 adds the simulator's shop, so a fresh stack can be investigated without setting anything up. */
+    @Test
+    void theDemoShop_isThereWithItsIntegrations() throws Exception {
+        mockMvc.perform(get(URL))
+            .andExpect(jsonPath("$[?(@.name == 'shop')].environment").value(contains("PRODUCTION")))
+            .andExpect(jsonPath("$[?(@.name == 'shop')].integrations.logService").value(contains("shop")))
+            .andExpect(jsonPath("$[?(@.name == 'shop')].integrations.metricsJob").value(contains("shop")))
+            .andExpect(jsonPath("$[?(@.name == 'shop')].integrations.githubRepository").value(contains("Glorentino/shop-service")));
+    }
+
+    private ResultActions updateIntegrations(String id, String body) throws Exception {
+        return mockMvc.perform(put(URL + "/{id}/integrations", id)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(body));
+    }
+
+    private ResultActions create(String body) throws Exception {
+        return mockMvc.perform(post(URL)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(body));
     }
 
     private ResultActions create(String name, String environment) throws Exception {

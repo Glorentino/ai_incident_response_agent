@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.incidentresponse.api.monitored_services.dto.CreateMonitoredServiceRequest;
+import com.incidentresponse.api.monitored_services.dto.IntegrationsRequest;
 import com.incidentresponse.api.monitored_services.dto.MonitoredServiceResponse;
 import com.incidentresponse.api.shared.ConflictException;
 import com.incidentresponse.api.shared.NotFoundException;
@@ -46,7 +47,8 @@ public class MonitoredServiceService {
 
         MonitoredService monitoredService = new MonitoredService(
             request.getName(),
-            request.getEnvironment()
+            request.getEnvironment(),
+            request.toIntegrations()
         );
         try {
             // flush so @CreationTimestamp is set before mapping, and a duplicate fails here instead of on commit
@@ -56,6 +58,19 @@ public class MonitoredServiceService {
             // The request is already validated, so no other constraint can fail here.
             throw alreadyExists(request);
         }
+    }
+
+    @Transactional
+    public MonitoredServiceResponse updateIntegrations(UUID id, IntegrationsRequest request) {
+        MonitoredService monitoredService = find(id);
+        monitoredService.setIntegrations(request.toIntegrations());
+        // flush so @UpdateTimestamp is set before mapping
+        return MonitoredServiceResponse.from(monitoredServiceRepository.saveAndFlush(monitoredService));
+    }
+
+    private MonitoredService find(UUID id) {
+        return monitoredServiceRepository.findById(id)
+            .orElseThrow(() -> new NotFoundException("Service not found: " + id));
     }
 
     private static ConflictException alreadyExists(CreateMonitoredServiceRequest request) {

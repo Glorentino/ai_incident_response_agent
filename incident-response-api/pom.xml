@@ -29,6 +29,7 @@
 	<properties>
 		<java.version>21</java.version>
 		<spring-ai.version>2.1.1</spring-ai.version>
+		<excludedGroups>e2e</excludedGroups>
 	</properties>
 	<dependencyManagement>
 		<dependencies>
@@ -136,5 +137,14 @@
 			</plugin>
 		</plugins>
 	</build>
-
+	<profiles>
+		<!-- ./mvnw test -Pe2e : only the end-to-end tests, against the running Compose stack -->
+		<profile>
+			<id>e2e</id>
+			<properties>
+				<groups>e2e</groups>
+				<excludedGroups></excludedGroups>
+			</properties>
+		</profile>
+	</profiles>
 </project>
